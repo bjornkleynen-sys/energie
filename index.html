@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="nl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Energie thuis</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f1622">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="Energiedashboard voor thuis: huis met zonnepanelen, accu, net en grootverbruikers, stroomprijzen, weer en afval, live uit Homey.">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<!-- Energiedashboard tv keuken, v33 08-12-2026. Gebruik: tv.html?homey=http://<ip-homey>&key=<API-sleutel alleen lezen>. Optioneel &rand=4 (procent rand tegen overscan van de tv), &zoom=0.9, &lat=..&lon=.., &weer=uit, &anim=uit (geen bewegend weer), &tel=1 (telefoon: smal, een kolom; extern via ?homey=https://<homeyId>.connect.athom.com), &knoppen=1 (bedieningsknoppen, tablet; sleutel heeft dan ook 'apparaten bedienen' en 'flows starten' nodig), &lucht=helder|bewolkt|regen|sneeuw|onweer|mist|nacht|schemer (test). Zonder sleutel: voorbeelddata. -->
+<style>
+/* VOICE work: een huisdashboard dat je vanaf de bank leest, rustig en exact
+   IDEA een doorsnede van een Limburgs bakstenen huis, als bouwtekening met de stroomkabels zichtbaar
+   PICTURE huis met zon, net, accu's en grootverbruikers; bewegende stroom over een busleiding in de fundering
+   COLOUR baksteen #9c4a32 en leisteen als huis, zon-geel, net-blauw, accu-magenta; nacht = zelfde huis in het donker
+   TYPE Hanken Grotesk 800 voor cijfers + Hanken Grotesk
+   LAYOUT laptop/tablet: huis links 60%, prijs en accu rechts, bediening eronder; telefoon: huis, balans, prijs, accu, knoppen */
+:root{color-scheme:light dark;--bg:#121417;--panel:#1b1e23;--line:#2c3038;--ink:#eeeae6;--mute:#a39b94;--brick:#6e3a2b;--brick2:#5a2f23;--roof:#2a2f36;--glass:#f3d58a;--sun:#e9a800;--grid:#5b93f0;--bat:#e0609a;--load:#d9d2cb;--ok:#4cc38a;--bF:#8c7a4c;--bS:#6a5b38;--tile:#7d3b2a;--tileB:#5f2c20;--erk:#2e3239;--erkS:#202328;--grav:#38393c;--pave:#404349;--soil:#4b3b2f;--soil2:#3a2e25;--plin:#6c3628;--wood:#6b3f20;--warn:#ff7a70}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1400px;margin:0 auto;padding:16px max(2.5vw,16px) 40px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px;justify-content:space-between;margin-bottom:12px}
+h1{font-size:clamp(26px,3vw,38px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800;text-wrap:balance}
+.sub{color:var(--mute);font-size:15px}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--ink);font:500 15px inherit;font-family:inherit;padding:0 14px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:3px solid var(--grid);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}
+.house{padding:10px 10px 6px;position:relative}
+.scene{position:relative;aspect-ratio:1000/700;width:100%}
+.lead{stroke:var(--mute);stroke-width:1.5;fill:none}
+.anc{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.scene svg{position:absolute;inset:0;width:100%;height:100%}
+.chip{position:absolute;transform:translate(-50%,-50%);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px 9px;font-size:13px;line-height:1.25;white-space:nowrap;text-align:center;box-shadow:0 1px 0 var(--line)}
+.chip b{display:block;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+.chip.off b{color:var(--mute)}
+.chip i{font-style:normal;color:var(--mute)}
+.flow{fill:none;stroke-width:5;stroke-linecap:round;stroke-dasharray:2 14;animation:run 1s linear infinite}
+.flow.rev{animation-direction:reverse}
+.flow.idle{stroke:var(--line)!important;animation:none;stroke-dasharray:none;stroke-width:3}
+@keyframes run{to{stroke-dashoffset:-16}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute);padding:6px 8px 4px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.side{display:grid;gap:16px;align-content:start}
+h2{font-size:17px;margin:0 0 8px;font-weight:700}
+.big{font-size:clamp(34px,4vw,48px);font-weight:800;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big small{font-size:16px;font-weight:500;color:var(--mute);letter-spacing:0}
+.row{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between}
+.note{font-size:14px;color:var(--mute)}
+.bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;align-items:end;height:110px;margin-top:20px;position:relative}
+.bar{border-radius:5px 5px 0 0;background:var(--mute);position:relative}
+.bar.lo{background:var(--ok)}
+.bar.hi{background:var(--warn)}
+.bar.now{outline:2px solid var(--ink);outline-offset:1px}
+.hrs{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;font-size:13px;color:var(--mute);text-align:center;font-variant-numeric:tabular-nums;margin-top:4px}
+.thr{position:absolute;left:0;right:0;border-top:1.5px dashed var(--c);pointer-events:none}
+.bats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.bat{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center}
+.cell{height:84px;border:2.5px solid var(--ink);border-radius:8px;position:relative;overflow:hidden}
+.cell::before{content:"";position:absolute;top:-7px;left:13px;width:14px;height:5px;background:var(--ink);border-radius:2px}
+.fill{position:absolute;left:3px;right:3px;bottom:3px;border-radius:4px;background:var(--bat);transition:height .6s}
+.mark{position:absolute;left:0;right:0;border-top:2px dotted var(--ink)}
+.soc{font-size:30px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.bal{display:grid;gap:6px;margin-top:4px}
+.stack{display:flex;height:26px;border-radius:7px;overflow:hidden;background:var(--line)}
+.stack div{height:100%;transition:width .6s}
+.keys{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--mute)}
+.keys span{white-space:nowrap}
+.keys span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:var(--c)}
+.status{display:flex;flex-wrap:wrap;gap:8px}
+.pill{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:14px;background:var(--bg);white-space:nowrap}
+.pill b{font-weight:700}
+html,body{height:100%;overflow:hidden;background:var(--bg)}
+body{font-size:18px}
+.tvw{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;display:grid;grid-template-rows:auto minmax(0,1fr);gap:14px;padding:18px 24px 20px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+.top h1{font-size:36px;max-width:620px}
+.klok{text-align:right}
+.klok b{display:block;font-size:52px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.klok span{color:var(--mute);font-size:18px}
+.stat{color:var(--mute);font-size:16px;margin-top:4px}
+.stat.bad{color:var(--warn);font-weight:700}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);gap:14px;min-height:0}
+.col{display:flex;flex-direction:column;gap:14px;min-height:0}
+.card{padding:16px 18px}
+.house{display:flex;flex-direction:column;justify-content:center;min-height:0}
+.house .scene{max-height:100%;margin:auto;width:100%}
+.chip{font-size:15px}.chip b{font-size:21px}
+h2{font-size:19px;color:var(--mute);font-weight:700;margin:0 0 8px}
+.big{font-size:44px}
+.note{font-size:16px}
+.keys{font-size:15px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line);font-size:19px}
+.kv:last-child{border-bottom:0}
+.kv span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:8px;background:var(--c)}
+.kv b{font-variant-numeric:tabular-nums;font-weight:800}
+.status{margin-top:10px}
+.pill{font-size:16px}
+.lz{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;padding:5px 0;border-bottom:1px solid var(--line);font-size:17px}
+.lz:last-child{border-bottom:0}
+.lz span{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grow{flex:1 1 auto;min-height:0;overflow:hidden}
+#zcard.grow{display:flex;flex-direction:column}
+/* tv: rechterkolom compacter zodat de zongrafiek past */
+html.tv .col .card{padding:12px 16px}
+html.tv .col .card h2{margin-bottom:4px}
+html.tv .kv{padding:2px 0;font-size:17px}
+html.tv #dnote{font-size:13px;margin-top:3px!important}
+html.tv #ac .big{font-size:36px}
+html.tv #ac .note{font-size:14px}
+html.tv .status{margin-top:6px;gap:5px}
+html.tv .pill{font-size:14px;padding:2px 9px}
+html.tv #zcard.grow{min-height:230px}
+#zcard.grow #zsvg{flex:1 1 0;min-height:0;overflow:hidden}
+.bars{height:90px}
+.hrs{font-size:15px}
+.bats{grid-template-columns:1fr 1fr}
+.cell{height:76px}
+body.stale .grid{opacity:.55}
+.lg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:15px;color:var(--mute);padding:4px 6px 0}
+.lg span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.pc{display:flex;flex-direction:column}
+.pc .bars{flex:1 1 auto;height:auto;min-height:90px}
+.wx{display:flex;align-items:center;gap:22px;flex:1 1 auto;justify-content:center;min-width:0}
+.wx .ic{font-size:54px;line-height:1}
+.wx .tmp{font-size:46px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.wx .ds{font-size:17px;color:var(--mute);line-height:1.35}
+.wx .ds b{color:var(--ink);font-weight:700}
+.wh{display:flex;gap:14px;font-size:15px;color:var(--mute);text-align:center;font-variant-numeric:tabular-nums}
+.wh div{display:grid;gap:2px}
+.wh i{font-style:normal;font-size:22px;line-height:1}
+.wh b{color:var(--ink)}
+
+/* v8: lucht, weer en prijs 24 uur */
+.house{isolation:isolate;overflow:hidden;background:#141a24}
+.sky,.fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.sky{z-index:-1}.fx{z-index:2}
+#chips{position:absolute;inset:0;z-index:3}
+#afval{position:absolute;top:14px;left:14px;z-index:4;background:rgba(18,20,23,.78);border-radius:14px;padding:10px 14px 8px;min-width:250px;display:none}
+#afval h3{margin:0 0 6px;font-size:15px;color:var(--mute);font-weight:600;letter-spacing:.02em}
+#afval .ar{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center;padding:4px 0;font-size:17px}
+#afval .ar b{font-weight:700}#afval .ar span{color:var(--mute);font-size:15px;font-variant-numeric:tabular-nums;text-align:right}
+#afval .ar.nu{margin:2px -8px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 2px var(--c)}
+#afval .ar.nu span{color:var(--ink);font-weight:700}
+#afval .tip{font-size:14px;font-weight:700;color:var(--c);margin-top:2px}
+.lg{position:relative;z-index:3;align-self:flex-start;background:rgba(18,20,23,.72);border-radius:10px;padding:5px 10px;margin:0 0 2px 4px}
+.drift{animation:drift linear infinite}
+@keyframes drift{from{transform:translateX(-300px)}to{transform:translateX(1120px)}}
+.drop{animation:fall linear infinite}
+@keyframes fall{from{transform:translate(0,0)}to{transform:translate(-60px,980px)}}
+.flake{animation:snow linear infinite}
+@keyframes snow{0%{transform:translate(0,0)}25%{transform:translate(18px,245px)}50%{transform:translate(-6px,490px)}75%{transform:translate(20px,735px)}100%{transform:translate(0,980px)}}
+.tw{animation:tw 4s ease-in-out infinite}
+@keyframes tw{0%,100%{opacity:.9}50%{opacity:.25}}
+.rays{transform-box:fill-box;transform-origin:center;animation:spin 90s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.flash{animation:flash 9s linear infinite;opacity:0}
+@keyframes flash{0%,93%{opacity:0}94%{opacity:.55}95%{opacity:.05}96.5%{opacity:.4}98%,100%{opacity:0}}
+.mist{animation:mist ease-in-out infinite alternate}
+@keyframes mist{from{transform:translateX(-60px)}to{transform:translateX(60px)}}
+body.noanim .drift,body.noanim .drop,body.noanim .flake,body.noanim .tw,body.noanim .rays,body.noanim .flash,body.noanim .mist{animation:none}
+.bars{gap:3px}
+.bar.fc{opacity:.45}
+.bar .pc{position:absolute;top:3px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:700;color:#15171a;font-variant-numeric:tabular-nums;line-height:1}
+.bar.fc .pc{color:var(--ink)}
+.socp{position:absolute;transform:translate(-50%,-130%);font-size:14px;font-weight:700;color:var(--bat);background:rgba(20,22,26,.85);border-radius:6px;padding:1px 5px;pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar.mid{box-shadow:-3px 0 0 -1px var(--ink)}
+.hrs{gap:3px}
+.hrs span{white-space:nowrap;overflow:visible}
+.wx{gap:26px}
+.wx .ic{font-size:78px}
+.wx .tmp{font-size:62px}
+.wx .ds{font-size:21px}
+.wh{gap:20px;font-size:19px}
+.wh i{font-size:34px}
+.wh b{font-size:22px}
+.knoppen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kn{min-height:92px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:700 21px "Hanken Grotesk",system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;padding:6px;-webkit-tap-highlight-color:transparent}
+.kn i{font-style:normal;font-size:30px;line-height:1}
+.kn small{font-weight:500;color:var(--mute);font-size:15px}
+.kn.aan{background:#3a301b;border-color:#f2b443}
+.kn.bio.aan{background:#2a2346;border-color:#8f7cf0}
+.kn.busy{opacity:.45}
+.ptab{display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 10px;margin-top:8px;font-size:17px;font-variant-numeric:tabular-nums}
+.ptab div{display:flex;justify-content:space-between;gap:6px;padding:3px 8px;border-radius:7px;background:var(--bg)}
+.ptab div span{color:var(--mute)}
+.ptab .lo b{color:var(--ok)}.ptab .hi b{color:var(--warn)}.ptab .fc{opacity:.55}
+#pcard.tabel .bars,#pcard.tabel .hrs{display:none}
+#pcard.tabel .ptab{display:grid}
+#pcard{cursor:pointer}
+.pl{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;color:var(--mute);margin-top:4px}
+.pl b{color:var(--ink)}
+html.scroll,html.scroll body{overflow-x:hidden;overflow-y:auto;height:auto;-webkit-overflow-scrolling:touch}
+html.scroll .tvw{height:auto;min-height:1080px}
+html.scroll .house{justify-content:flex-start}
+html.scroll .house .scene{margin:120px auto 0}
+html.scroll .house .lg{margin-top:auto}
+html.scroll .grow{flex:0 0 auto;overflow:visible}
+html.scroll .house{min-height:900px}
+.dimrij{display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr));gap:8px;align-items:center;margin-top:10px}
+.dimrij span{color:var(--mute);font-size:16px;padding-right:4px}
+.dk{min-height:56px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:700 19px "Hanken Grotesk",system-ui,sans-serif;cursor:pointer}
+.dk.aan{background:#3a301b;border-color:#f2b443}
+.dk.busy{opacity:.45}
+.kn:active{transform:scale(.97)}
+
+/* v33 telefoon: &tel=1 (smal, een kolom, scrollt) */
+html.tel .tvw{width:540px;height:auto;min-height:0;padding:12px 12px 24px;gap:12px}
+html.tel .top{flex-wrap:wrap;align-items:flex-start;gap:8px 12px}
+html.tel .top>div:first-child{flex:1 1 60%}
+html.tel .top h1{font-size:28px}
+html.tel .klok b{font-size:40px}
+html.tel .klok span{font-size:15px}
+html.tel .stat{font-size:14px}
+html.tel .wx{order:3;flex:1 1 100%;justify-content:flex-start;gap:14px;flex-wrap:wrap}
+html.tel .wx .ic{font-size:50px}html.tel .wx .tmp{font-size:40px}html.tel .wx .ds{font-size:16px}
+html.tel .wh{gap:10px;font-size:14px}html.tel .wh i{font-size:22px}html.tel .wh b{font-size:16px}
+html.tel .grid{grid-template-columns:minmax(0,1fr);gap:12px}
+html.tel .col{display:contents}
+html.tel .house{min-height:0;justify-content:flex-start;padding:8px 8px 6px}
+html.tel .house .scene{margin:0;width:800px;max-height:none}
+html.tel #afval{position:relative;top:0;left:0;min-width:0;margin:0 0 6px}
+html.tel .house .lg{margin-top:4px;font-size:13px}
+html.tel .card{padding:14px 14px}
+html.tel .big{font-size:38px}
+html.tel .kv{font-size:17px}
+html.tel .ptab{grid-template-columns:repeat(2,minmax(0,1fr))}
+html.tel .bar .pc{font-size:10px}
+</style>
+</head>
+<body>
+<div id="setup" style="position:fixed;inset:0;z-index:9999;background:#0f1622;color:#e8eef6;font:16px/1.5 'Hanken Grotesk',system-ui,sans-serif;display:none;align-items:center;justify-content:center;padding:20px">
+<form id="setupf" style="width:min(440px,100%);display:grid;gap:14px">
+<h1 style="margin:0;font-size:28px">Energie thuis instellen</h1>
+<p style="margin:0;color:#9fb0c4">Eenmalig per apparaat. Wordt alleen op dit apparaat bewaard.</p>
+<label>Homey-adres<input id="s_homey" required inputmode="url" placeholder="https://….connect.athom.com" style="display:block;width:100%;margin-top:4px;padding:12px;font-size:16px;border-radius:10px;border:1px solid #33465c;background:#162130;color:inherit"></label>
+<label>API-sleutel<input id="s_key" required autocomplete="off" style="display:block;width:100%;margin-top:4px;padding:12px;font-size:16px;border-radius:10px;border:1px solid #33465c;background:#162130;color:inherit"></label>
+<label>Weergave<select id="s_mode" style="display:block;width:100%;margin-top:4px;padding:12px;font-size:16px;border-radius:10px;border:1px solid #33465c;background:#162130;color:inherit"><option value="tel">Telefoon</option><option value="tab">Tablet met knoppen</option><option value="tv">Tv</option></select></label>
+<button style="min-height:48px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#f5b83d;color:#111">Opslaan en starten</button>
+</form></div>
+<script>
+{
+const P=new URLSearchParams(location.search);let L=null;try{L=localStorage}catch(e){}
+if(L&&P.has('reset')){for(const k of Object.keys(L))if(k.startsWith('ed_'))L.removeItem(k);history.replaceState(null,'',location.pathname)}
+const has=k=>P.get(k)||(L&&L.getItem('ed_'+k));
+if(!P.has('demo')&&!(has('homey')&&has('key'))){
+ document.getElementById('setup').style.display='flex';
+ document.getElementById('setupf').addEventListener('submit',ev=>{ev.preventDefault();
+  const v=id=>document.getElementById(id).value.trim(),m=v('s_mode');
+  try{L.setItem('ed_homey',v('s_homey').replace(/\/+$/,''));L.setItem('ed_key',v('s_key'));L.setItem('ed_tel',m==='tel'?'1':'0');L.setItem('ed_knoppen',m==='tab'?'1':'0')}catch(e){}
+  location.replace(location.pathname)});
+}
+if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+
+<div class="tvw" id="tvw">
+<header class="top">
+  <div><h1 id="headline">Energie thuis</h1><div class="stat" id="stat"></div></div>
+  <div class="wx" id="wx"></div>
+  <div class="klok"><b id="klok">--:--</b><span id="datum"></span></div>
+</header>
+<div class="grid">
+  <section class="card house" aria-label="Energiestromen in huis">
+    <svg class="sky" id="sky" viewBox="0 0 820 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+    <svg class="fx" id="fx" viewBox="0 0 820 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+    <div class="scene" id="scene">
+      <svg id="svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+          <pattern id="bf" width="9" height="6" patternUnits="userSpaceOnUse" patternTransform="skewY(26.565)"><path d="M0 5.5H9M4.5 0V3" stroke="#000" stroke-opacity=".13" stroke-width=".8"/></pattern>
+          <pattern id="bs" width="9" height="6" patternUnits="userSpaceOnUse" patternTransform="skewY(-26.565)"><path d="M0 5.5H9M4.5 0V3" stroke="#000" stroke-opacity=".13" stroke-width=".8"/></pattern>
+          <pattern id="tl" width="7" height="5" patternUnits="userSpaceOnUse" patternTransform="skewY(26.565)"><path d="M0 4.5H7M3.5 0V4.5" stroke="#000" stroke-opacity=".16" stroke-width=".9"/></pattern>
+          <linearGradient id="pv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2d3e58"/><stop offset="1" stop-color="#121a26"/></linearGradient>
+          <linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d58a"/><stop offset="1" stop-color="#c9b588"/></linearGradient>
+          <linearGradient id="glB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3644"/><stop offset="1" stop-color="#1c232c"/></linearGradient>
+          <linearGradient id="glE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3644"/><stop offset="1" stop-color="#1c232c"/></linearGradient>
+          <linearGradient id="wsh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>
+          <linearGradient id="pvh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          <radialGradient id="lampg"><stop offset="0" stop-color="#ffe2a0" stop-opacity=".95"/><stop offset=".25" stop-color="#ffcf70" stop-opacity=".45"/><stop offset="1" stop-color="#ffb84a" stop-opacity="0"/></radialGradient>
+          <radialGradient id="spill"><stop offset="0" stop-color="#ffcf70" stop-opacity=".35"/><stop offset="1" stop-color="#ffb84a" stop-opacity="0"/></radialGradient>
+          <filter id="fN" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".36 0 0 0 0  0 .40 0 0 .01  0 0 .52 0 .035  0 0 0 1 0"/></filter>
+          <filter id="fS" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".72 .05 0 0 .01  0 .62 0 0 0  0 0 .66 0 .03  0 0 0 1 0"/></filter>
+          <filter id="fG" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".80 .05 .05 0 0  .05 .80 .05 0 0  .05 .05 .84 0 .01  0 0 0 1 0"/></filter>
+        </defs>
+        <g id="wg"><g id="world"></g><g id="snowcap" style="display:none"></g></g><g id="lite"></g><g id="lamps" style="display:none"></g><g id="flows"></g><g id="leads"></g>
+      </svg>
+      <div id="chips"></div>
+    </div>
+    <div id="afval"></div>
+    <div class="lg"><span style="--c:var(--sun)">Zon</span><span style="--c:var(--grid)">Net</span><span style="--c:var(--bat)">Accu</span><span style="--c:var(--load)">Verbruik</span><span style="--c:#f2b443">Verlichte ramen: licht aan op die verdieping</span></div>
+  </section>
+  <div class="col">
+    <section class="card">
+      <h2>Nu</h2>
+      <div class="row"><div class="big" id="tot">–</div><div class="note" id="self"></div></div>
+      <div class="bal">
+        <div class="note">Bronnen</div><div class="stack" id="src"></div><div class="keys" id="srck"></div>
+        <div class="note">Bestemming</div><div class="stack" id="dst"></div><div class="keys" id="dstk"></div>
+      </div>
+    </section>
+    <section class="card"><h2>Accu's</h2><div class="bats" id="bats"></div><div class="note" id="bnote" style="margin-top:8px"></div></section>
+    <section class="card grow pc" id="pcard"><h2>Stroomprijs <span class="note" id="ptip" style="display:none;font-weight:500">· tik voor prijzen per uur</span></h2>
+      <div class="row"><div class="big" id="price">–</div><div class="note" id="pnext"></div></div>
+      <div class="bars" id="bars"></div><div class="hrs" id="hrs"></div><div class="note" id="pnote" style="margin-top:4px"></div><div class="ptab" id="ptab"></div></section>
+    <section class="card" id="plan" style="display:none"><h2>Planning komende 24 uur</h2><div id="plansvg"></div><div id="plantxt" class="note" style="margin-top:6px"></div></section>
+  </div>
+  <div class="col">
+    <section class="card"><h2>Vandaag</h2><div id="dag"></div><div class="note" id="dnote" style="margin-top:6px"></div></section>
+    <section class="card"><h2>Airco en temperatuur</h2><div id="ac"></div><div class="status" id="temps"></div></section>
+    <section class="card" id="zcard"><div class="row" style="align-items:baseline"><h2 style="margin:0">Zon</h2><div id="zsub" style="font-size:17px;color:var(--mute)"></div></div><div id="zsvg" style="margin-top:4px"></div><div class="note" id="znote" style="font-size:14px"></div></section>
+    <section class="card" id="bed" style="display:none"><h2>Bediening</h2><div class="knoppen" id="knoppen"></div><div class="dimrij" id="dimrij"></div><div class="note" id="knote" style="margin-top:6px"></div></section>
+    <section class="card grow" id="lcard"><h2>Lichten <span id="ln" style="color:var(--ink)"></span></h2><div id="licht"></div></section>
+  </div>
+</div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ===== instellingen ===== */
+const Q=new URLSearchParams(location.search);
+const LS=(()=>{try{return window.localStorage}catch(e){return null}})();
+const keep=(k,v)=>{try{if(LS&&v)LS.setItem('ed_'+k,v)}catch(e){}};
+const kept=k=>{try{return LS?LS.getItem('ed_'+k):null}catch(e){return null}};
+let BASE=(Q.get('homey')||kept('homey')||'').replace(/\/+$/,'');
+if(BASE&&!/^https?:\/\//.test(BASE))BASE='http://'+BASE;
+const KEY=Q.get('key')||kept('key')||'';
+if(Q.get('homey'))keep('homey',BASE);if(Q.get('key'))keep('key',KEY);if(Q.get('key')&&history.replaceState){const u=new URLSearchParams(location.search);u.delete('key');u.delete('homey');history.replaceState(null,'',location.pathname+(u.toString()?'?'+u:''))}
+const DEMO=Q.has('demo')||!BASE||!KEY;
+
+/* apparaten (ids uit Homey, zelfde als het energierapport) */
+const ID={sol:'96fc93e7-656c-4044-9461-ecf59c4b34af',p1:'786b7712-5d1f-4565-b5f9-1b4050b2e60a',zon:'7f644db1-b7a7-46ac-b802-c0187278328a',m1:'d07a5bbe-9871-4e7b-b702-aec2ca301990',m2:'6b29455f-2cdf-4e39-aa2e-f66b5afbf278',
+ boiler:'b30db971-6af9-40c7-b756-46c21b1464ea',boilerK:'e78cb7fc-afde-4e73-9109-276622a6b4a5',airco:'da0f06cf-97d9-433a-98fc-5655d8e90f64',scooter:'8540a44b-4a2e-4dc7-89c7-6d1a287648fa',
+ was:'5dbe8eea-0a6e-42e9-976e-8d6198411184',prijs15:'b171fe43-2cbc-467e-848e-faae33a39382',prijsU:'4d793e35',
+ tWoon:'3213d6dd-d756-4892-b7b1-de86840764f1',tSlaap:'e697ec4c-ab62-4869-a1fb-fe64428df17b',tAanbouw:'99d30938-e0ec-4d0a-8ca2-3256da1190a6'};
+const DAG={imp:[ID.p1,'meter_power.consumed'],exp:[ID.p1,'meter_power.returned'],zon:[ID.zon,'meter_power'],m1in:[ID.m1,'meter_power.imported'],m1uit:[ID.m1,'meter_power.exported'],m2in:[ID.m2,'meter_power.imported'],m2uit:[ID.m2,'meter_power.exported']};
+
+const eur=v=>v==null||!isFinite(v)?'–':'€'+v.toFixed(3).replace('.',',');
+const W=v=>{const a=Math.abs(v||0);return a>=1000?(a/1000).toFixed(2).replace('.',',')+' kW':Math.round(a)+' W'};
+const kwh=v=>v==null||!isFinite(v)?'–':(Math.round(v*10)/10).toFixed(1).replace('.',',')+' kWh';
+const C=v=>v==null||!isFinite(v)?'–':(Math.round(v*10)/10).toFixed(1).replace('.',',')+' °C';
+const hhmm=t=>new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+
+/* ===== data uit Homey ===== */
+async function api(p){const r=await fetch(BASE+'/api/'+p,{headers:{Authorization:'Bearer '+KEY},cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status+' op '+p.split('?')[0]);return r.json()}
+let PSER=null,VERB=null,DEV={},ZONE={},VARS={},DAY={},LOGS={},last=0,fout='',startStand=null,LITBG=false;
+const cap=(id,c)=>{const d=DEV[id]||Object.values(DEV).find(x=>x.id&&x.id.indexOf(id)===0);const o=d&&d.capabilitiesObj&&d.capabilitiesObj[c];return o&&o.value!=null?o.value:null};
+const pw=id=>{for(const c of ['measure_power','measure_power.l1','energy_power']){const v=cap(id,c);if(v!=null)return v}return 0};
+const bat=id=>{const i=cap(id,'measure_power.imported'),u=cap(id,'measure_power.exported');if(i!=null||u!=null)return (i||0)-(u||0);return pw(id)};
+const vv=n=>{const x=Object.values(VARS).find(v=>v.name===n);return x?x.value:null};
+
+async function haalApparaten(){DEV=await api('manager/devices/device/');last=Date.now();fout=''}
+async function haalZones(){try{ZONE=await api('manager/zones/zone/')}catch(e){}}
+async function haalVars(){try{VARS=await api('manager/logic/variable/')}catch(e){}}
+/* ===== zonvoorspelling (PbtH Σsolar, variabele dashboard_zon {dag,v[96],m[96]} in W per kwartier) ===== */
+let ZACT=null;
+async function haalZonAct(){try{
+ /* Homey logt het zonvermogen als energy_power (W, 5-min gemiddelde); measure_power wordt bij Bjorn niet gelogd */
+ let v=await logEntries(ID.zon,'energy_power');if(!v)v=await logEntries(ID.zon,'measure_power');
+ if(!v){const m=await logEntries(ID.zon,'meter_power');if(m&&m.length>1){v=[];for(let i=1;i<m.length;i++){const dt=(new Date(m[i].t)-new Date(m[i-1].t))/3600000;if(dt>0)v.push({t:m[i].t,v:Math.max(0,(m[i].v-m[i-1].v)/dt*1000)})}}}
+ if(v)ZACT=v}catch(e){}tekenZon()}
+function tekenZon(){const el=$('zsvg');if(!el)return;if(!UI){$('lcard').style.display='none';$('zcard').classList.add('grow')}let o=null;try{o=JSON.parse(vv('dashboard_zon')||'null')}catch(e){}
+ const n=new Date(),iso=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
+ let V=null,M=null;if(o&&o.v){if(o.dag===iso){V=o.v;M=o.m}else{V=o.m||null;M=null}}
+ const fd=cap(ID.sol,'meter_kwh_forecast.this_day'),fm=cap(ID.sol,'meter_kwh_forecast.tomorrow');
+ const kw=a=>a?a.reduce((x,y)=>x+(+y||0),0)/4000:null;
+ const kv=V?kw(V):fd,km=M?kw(M):fm,op=DAY&&DAY.zon!=null?DAY.zon:cap(ID.sol,'meter_kwh_this_day');
+ $('zsub').innerHTML=[kv!=null?`verwacht <b style="color:var(--ink)">${kwh(kv)}</b>`:'',op!=null?`opgewekt <b style="color:var(--sun)">${kwh(op)}</b>`:'',km!=null?`morgen <b style="color:var(--ink)">${kwh(km)}</b>`:''].filter(Boolean).join(' · ');
+ if(!V){el.innerHTML='';$('znote').textContent='Nog geen kwartiercurve (variabele dashboard_zon ontbreekt).';return}
+ /* kwartieren met daglicht */
+ const nz=[...V,...(M||[])].map((x,i)=>[x,i%96]).filter(([x])=>x>0).map(([,i])=>i);
+ const q0=Math.max(0,Math.min(...nz,32)-2),q1=Math.min(96,Math.max(...nz,68)+3),N=q1-q0;
+ /* werkelijk per kwartier (gemiddelde W) */
+ const act=new Array(96).fill(null);if(ZACT){const b={};ZACT.forEach(e=>{const d=new Date(e.t);if(d.toDateString()!==n.toDateString())return;const q=d.getHours()*4+Math.floor(d.getMinutes()/15);(b[q]=b[q]||[]).push(e.v)});for(const q in b)act[q]=b[q].reduce((x,y)=>x+y,0)/b[q].length}
+ const W=600,H=(()=>{if(UI)return 150;const ah=el.clientHeight,aw=el.clientWidth;return ah>20&&aw>50?Math.max(80,Math.min(300,Math.floor(ah/aw*W)-2)):150})(),top=22,bot=H-24,mx=Math.max(100,...V,...(M||[0]),...act.filter(x=>x!=null))*1.12;
+ const X=q=>(q-q0)/N*W,Y=v=>bot-(v/mx)*(bot-top);
+ const pad=a=>a.slice(q0,q1).map((v,i)=>[X(q0+i+.5),Y(v||0)]);
+ const line=p=>p.map((x,i)=>(i?'L':'M')+x[0].toFixed(1)+' '+x[1].toFixed(1)).join('');
+ let g=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">`;
+ for(let h=Math.ceil(q0/4);h*4<=q1;h++){if(h%2)continue;const x=X(h*4);if(x<14||x>W-14)continue;g+=`<path d="M${x.toFixed(1)} ${top}V${bot}" stroke="var(--line)"/><text x="${x.toFixed(1)}" y="${H-5}" font-size="18" text-anchor="middle" fill="var(--mute)">${String(h).padStart(2,'0')}</text>`}
+ /* werkelijk: gevulde balken */
+ const bw=W/N;act.forEach((v,q)=>{if(v==null||q<q0||q>=q1)return;g+=`<rect x="${(X(q)+.5).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(bw-1).toFixed(1)}" height="${(bot-Y(v)).toFixed(1)}" fill="var(--sun)" opacity=".85"/>`});
+ /* verwachting vandaag: vlak + lijn */
+ const pv=pad(V);g+=`<path d="${line(pv)}L${pv[pv.length-1][0].toFixed(1)} ${bot}L${pv[0][0].toFixed(1)} ${bot}Z" fill="var(--sun)" opacity=".16"/><path d="${line(pv)}" fill="none" stroke="var(--sun)" stroke-width="2.5"/>`;
+ if(M){g+=`<path d="${line(pad(M))}" fill="none" stroke="var(--mute)" stroke-width="2" stroke-dasharray="5 5"/>`}
+ const qn=n.getHours()*4+n.getMinutes()/15;if(qn>q0&&qn<q1)g+=`<path d="M${X(qn).toFixed(1)} ${top-6}V${bot}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 3"/><text x="${X(qn).toFixed(1)}" y="${top-8}" font-size="16" text-anchor="middle" fill="var(--ink)">nu</text>`;
+ const pk=V.indexOf(Math.max(...V));if(V[pk]>0)g+=`<text x="${X(pk+.5).toFixed(1)}" y="${(Y(V[pk])-6).toFixed(1)}" font-size="17" font-weight="700" text-anchor="middle" fill="var(--sun)">${(V[pk]/1000).toFixed(1).replace('.',',')} kW</text>`;
+ g+=`<path d="M0 ${bot}H${W}" stroke="var(--mute)" opacity=".5"/></svg>`;el.innerHTML=g;
+ $('znote').innerHTML='<span style="color:var(--sun)">━</span> verwacht vandaag · <span style="color:var(--sun)">▮</span> werkelijk'+(M?' · <span style="color:var(--mute)">┅</span> morgen':'')}
+/* ===== afvalkalender (app com.trashchecker) ===== */
+let AFVAL=null;
+const AFV={PMD:['PMD','#f08a24'],GFT:['GFT','#4caf50'],PAPIER:['Papier','#3d7fd6'],REST:['Restafval','#8a929c'],KERSTBOOM:['Kerstboom','#2e8b57'],SNOEI:['Snoeiafval','#a0773f'],GROF:['Grof afval','#b08968'],GLAS:['Glas','#26a69a'],TEXTIEL:['Textiel','#ab47bc'],PLASTIC:['Plastic','#f08a24'],KCA:['Chemisch afval','#e53935']};
+async function haalAfval(){if(Q.get('afval')==='uit')return;
+ try{AFVAL=await api('app/com.trashchecker/trashcollectiondays')}catch(e){const v=vv('dashboard_afval');if(v){try{AFVAL=JSON.parse(v)}catch(e2){}}}
+ tekenAfval()}
+function tekenAfval(){const el=$('afval');if(!el||!Array.isArray(AFVAL)){if(el)el.style.display='none';return}
+ const n=new Date(),vd=new Date(n.getFullYear(),n.getMonth(),n.getDate());let items=[];
+ AFVAL.forEach(x=>(x.dates||x.d||[]).forEach(d=>{const p=String(d).slice(0,10).split('-').map(Number);const dt=new Date(p[0],p[1]-1,p[2]);const dag=Math.round((dt-vd)/864e5);if(dag>=0)items.push({t:x.type||x.t,dt,dag})}));
+ if(Q.get('afvaltest')==='morgen'&&items.length){items.sort((a,b)=>a.dag-b.dag);items[0].dag=1;items[0].dt=new Date(+vd+864e5)}
+ /* per soort de eerstvolgende, dan op datum; Grof en Snoei met dezelfde datum samen */
+ const eerst={};items.sort((a,b)=>a.dag-b.dag).forEach(i=>{if(!eerst[i.t])eerst[i.t]=i});
+ let lijst=Object.values(eerst).sort((a,b)=>a.dag-b.dag);
+ const samen=[];lijst.forEach(i=>{const s=samen.find(x=>x.dag===i.dag&&((x.t==='GROF'&&i.t==='SNOEI')||(x.t==='SNOEI'&&i.t==='GROF')));if(s)s.naam=AFV.GROF[0]+' + snoei';else samen.push({...i,naam:(AFV[i.t]||[i.t])[0]})});
+ lijst=samen.slice(0,4);if(!lijst.length){el.style.display='none';return}
+ const dg=['zo','ma','di','wo','do','vr','za'],mn=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
+ const wann=i=>i.dag===0?'vandaag':i.dag===1?'morgen':i.dag<7?dg[i.dt.getDay()]+' '+i.dt.getDate()+' '+mn[i.dt.getMonth()]:dg[i.dt.getDay()]+' '+i.dt.getDate()+' '+mn[i.dt.getMonth()]+' · '+i.dag+' d';
+ const bak=c=>`<svg viewBox="0 0 26 30" width="26" height="30"><rect x="3" y="6" width="20" height="22" rx="2.5" fill="${c}"/><rect x="1.5" y="3" width="23" height="4.5" rx="1.5" fill="${c}" opacity=".75"/><rect x="9" y="1" width="8" height="3" rx="1" fill="${c}" opacity=".75"/><path d="M8 11v13M13 11v13M18 11v13" stroke="#000" stroke-opacity=".22" stroke-width="1.5"/></svg>`;
+ el.innerHTML='<h3>Afval</h3>'+lijst.map(i=>{const c=(AFV[i.t]||[0,'#8a929c'])[1];const nu=i.dag<=1;
+  return `<div class="ar${nu?' nu':''}" style="--c:${c}">${bak(c)}<b>${esc(i.naam)}</b><span>${wann(i)}</span></div>`+(i.dag===1&&new Date().getHours()>=12?`<div class="tip" style="--c:${c}">Vanavond aan de straat zetten</div>`:i.dag===0&&new Date().getHours()<10?`<div class="tip" style="--c:${c}">Wordt vandaag opgehaald</div>`:'')}).join('');
+ el.style.display='block'}
+async function logEntries(dev,c){const full='homey:device:'+dev+':'+c;
+ const paths=['manager/insights/log/'+encodeURIComponent('homey:device:'+dev)+'/'+encodeURIComponent(full)+'/entry?resolution=today','manager/insights/log/'+encodeURIComponent(full)+'/entry?resolution=today','manager/insights/log/'+encodeURIComponent('homey:device:'+dev)+'/'+encodeURIComponent(c)+'/entry?resolution=today'];
+ for(const p of paths){try{const r=await api(p);const v=(Array.isArray(r)?r:(r&&r.values)||[]).filter(e=>e&&e.v!=null);if(v.length)return v}catch(e){}}return null}
+async function haalDag(){const out={};let ok=0;
+ for(const [k,[d,c]] of Object.entries(DAG)){const v=await logEntries(d,c);if(v){out[k]=Math.max(0,v[v.length-1].v-v[0].v);ok++;if(k==='imp'||k==='exp')LOGS[k]=v}}
+ if(ok){DAY=out;startStand=null;return}
+ /* geen Insights: eigen beginstand van vandaag bijhouden */
+ const vandaag=new Date().toDateString();let s=null;try{s=JSON.parse(kept('start')||'null')}catch(e){}
+ const nu={};for(const [k,[d,c]] of Object.entries(DAG))nu[k]=cap(d,c);
+ if(!s||s.dag!==vandaag){s={dag:vandaag,v:nu,sinds:Date.now()};keep('start',JSON.stringify(s))}
+ startStand=s.sinds;for(const k in nu)if(nu[k]!=null&&s.v[k]!=null)out[k]=Math.max(0,nu[k]-s.v[k]);DAY=out}
+
+/* ===== momentopname uit de ruwe Homey-data ===== */
+function snap(){
+ const s={zon:Math.max(0,pw(ID.zon)),net:pw(ID.p1),m1:bat(ID.m1),m2:bat(ID.m2),boiler:pw(ID.boiler),boilerK:pw(ID.boilerK),airco:pw(ID.airco),was:pw(ID.was),scooter:pw(ID.scooter),
+  soc1:Math.round(cap(ID.m1,'measure_battery')||0),soc2:Math.round(cap(ID.m2,'measure_battery')||0)};
+ const h0=cap(ID.prijs15,'meter_price_h0');const uren=[h0];for(let i=1;i<8;i++)uren.push(cap(ID.prijsU,'meter_price_h'+i));
+ s.prijs=h0;s.uren=uren.map((v,i)=>v==null?(i?uren[i-1]:0):v);s.h0=new Date().getHours();
+ s.p24=null;{const pv=vv('dashboard_prijzen');if(pv){try{const o=JSON.parse(pv);const off=Math.floor((Date.now()-o.t)/900000);
+  if(o.p&&off>=0&&off<8&&o.p.length-off>=8){const qs=o.p.slice(off),known=(o.k||0)-off,n=new Date();let i=0,h=n.getHours(),first=true;const out=[];
+   while(i<qs.length&&out.length<24){const m=first?4-Math.floor(n.getMinutes()/15):4;const seg=qs.slice(i,i+m);if(!seg.length)break;
+    out.push({h:h%24,v:first?(h0!=null?h0:seg[0]):seg.reduce((a,b)=>a+b,0)/seg.length,f:i+seg.length>known});i+=m;h++;first=false}
+   if(out.length>=8)s.p24=out}
+  if(o.p&&o.t){const nu=new Date(),mo=new Date(nu.getFullYear(),nu.getMonth(),nu.getDate()+1),ov=new Date(mo.getFullYear(),mo.getMonth(),mo.getDate()+1);const q=[];
+   o.p.forEach((v,j)=>{const tt=o.t+j*900000;if(tt>=+mo&&tt<+ov&&j<(o.k||0))q.push(v)});
+   if(q.length>=40)s.morgen={dal:Math.min(...q),piek:Math.max(...q),n:q.length}}}catch(e){}}}
+ /* lichten */
+ const zn=z=>ZONE[z]?ZONE[z].name:'';const par=z=>ZONE[z]&&ZONE[z].parent;
+ s.lichten=Object.values(DEV).filter(d=>((d.virtualClass||d.class)==='light')&&d.capabilitiesObj&&d.capabilitiesObj.onoff&&d.capabilitiesObj.onoff.value===true&&!(d.capabilitiesObj.dim&&d.capabilitiesObj.dim.value===0))
+  .map(d=>({n:d.name.trim(),z:zn(d.zone)||'?',v:zn(par(d.zone))}));
+ s.ac={on:cap(ID.airco,'onoff'),mode:cap(ID.airco,'thermostat_mode')||cap(ID.airco,'operating_mode'),doel:cap(ID.airco,'target_temperature'),t:cap(ID.airco,'measure_temperature'),buiten:cap(ID.airco,'measure_temperature.outdoor'),comp:cap(ID.airco,'compressor_active')};
+ {const a=cap(ID.tWoon,'measure_temperature'),b=cap(ID.tAanbouw,'measure_temperature');const l=[a,b].filter(x=>x!=null&&isFinite(x));s.bg=l.length?l.reduce((x,y)=>x+y,0)/l.length:null}
+ s.temp=[['Woonkamer',cap(ID.tWoon,'measure_temperature')],['Keuken',s.ac.t],['Aanbouw',cap(ID.tAanbouw,'measure_temperature')],['Slaapkamer',cap(ID.tSlaap,'measure_temperature')],['Buiten',s.ac.buiten]];
+ s.V={laadMax:vv('max_laadprijs_dal'),ontlaad:vv('ontlaad_prijsgrens'),socMin:vv('soc_min'),nachtDoel:vv('soc_nacht_doel'),besparing:vv('besparing_vandaag'),forecast:vv('forecast_vandaag'),rt:vv('rendement_roundtrip'),zonMorgen:vv('zon_morgen'),ffn:vv('forecast_factor_nacht'),dpg:vv('nachtdoel_dure_piek_grens'),wzk:vv('nachtdoel_weinig_zon_kwh')};
+ s.dag=DAY;s.kosten=kostenVandaag();return s}
+function kostenVandaag(){const pv=vv('dashboard_prijzen');if(!pv||!LOGS.imp)return null;let o;try{o=JSON.parse(pv)}catch(e){return null}
+ if(!o.d||!o.d.length)return null;const n=new Date(),pd=x=>String(x).padStart(2,'0');if(o.dag&&o.dag!==n.getFullYear()+'-'+pd(n.getMonth()+1)+'-'+pd(n.getDate()))return null;
+ const som=L=>{let c=0;for(let i=1;i<L.length;i++){const dv=L[i].v-L[i-1].v;if(!(dv>0)||dv>5)continue;const t=new Date((new Date(L[i-1].t).getTime()+new Date(L[i].t).getTime())/2);if(t.toDateString()!==n.toDateString())continue;const p=o.d[Math.min(o.d.length-1,Math.floor((t.getHours()*60+t.getMinutes())/15))];if(p!=null)c+=dv*p}return c};
+ const imp=som(LOGS.imp),exp=LOGS.exp?som(LOGS.exp):0;return {imp,exp,netto:imp-exp}}
+
+const DEMOAFVAL=(()=>{const d=k=>{const x=new Date();x.setDate(x.getDate()+k);return x.toISOString().slice(0,10)};return [{type:'PMD',dates:[d(1),d(15)]},{type:'GFT',dates:[d(12)]},{type:'REST',dates:[d(22)]},{type:'PAPIER',dates:[d(26)]}]})();
+const DEMODATA={zon:1840,net:-210,m1:620,m2:0,boiler:0,boilerK:0,airco:880,was:0,scooter:0,soc1:64,soc2:100,prijs:.2412,uren:[.2412,.2288,.2195,.2301,.2703,.3188,.3911,.4302],h0:13,p24:(()=>{const v=[.241,.229,.22,.23,.27,.319,.391,.43,.41,.36,.33,.31,.3,.29,.28,.28,.29,.3,.33,.36,.38,.35,.3,.27];const h=new Date().getHours();return v.map((x,i)=>({h:(h+i)%24,v:x,f:i>15}))})(),
+ lichten:[{n:'Spots keuken',z:'Keuken',v:'Begane grond'},{n:'Werkblad keuken',z:'Keuken',v:'Begane grond'},{n:'Spots eetkamer',z:'Eetkamer',v:'Begane grond'},{n:'Strip tv kast',z:'Woonkamer',v:'Begane grond'},{n:'Plant naast tv',z:'Woonkamer',v:'Begane grond'},{n:'Lamp studeerkamer',z:'Studeerkamer',v:'Eerste verdieping'}],
+ ac:{on:true,mode:'heat',doel:21,t:20.4,buiten:4.7,comp:true},bg:20.5,temp:[['Woonkamer',21.2],['Keuken',20.4],['Aanbouw',19.8],['Slaapkamer',17.6],['Buiten',4.7]],
+ V:{laadMax:.3113,ontlaad:.3964,socMin:15,nachtDoel:100,besparing:.84,forecast:6.2},kosten:{imp:2.31,exp:.42,netto:1.89},dag:{imp:5.8,exp:1.2,zon:4.6,m1in:2.1,m1uit:1.4,m2in:2.5,m2uit:1.9}};
+
+const Wd=7,D=8.5,E=5.6,R=8.4,o=.35,GF=D-4.0,K=38;
+const P=(x,y,z)=>[(x-y)*.866*K,(x+y)*.5*K-z*K];
+const ps=p=>{const q=P(...p);return q[0].toFixed(1)+' '+q[1].toFixed(1)};
+const poly=(pts,f,x='')=>`<path d="M${pts.map(ps).join('L')}Z" style="fill:${f}" ${x}/>`;
+const line=(pts)=>'M'+pts.map(ps).join('L');
+const fq=(x0,z0,x1,z1,f,y=D,x='')=>poly([[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]],f,x);
+const gq=(y0,z0,y1,z1,f,x=Wd,e='')=>poly([[x,y0,z0],[x,y1,z0],[x,y1,z1],[x,y0,z1]],f,e);
+const box=(x0,y0,z0,x1,y1,z1,top,fr,sd)=>poly([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],top)+poly([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],fr)+poly([[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]],sd);
+const slope=(u,v,dx=0)=>[u+dx,D+o-v*(D/2+o),E-.25+v*(R-E+.25)];
+let GL='',SP=[];
+const KZ='#3d4247';
+const win=(x0,z0,x1,z1,y=D,m=1,sill=1)=>{GL+=fq(x0,z0,x1,z1,z0<3?'url(#glB)':'url(#glE)',y)+(m?Array.from({length:m},(_,i)=>{const x=x0+(x1-x0)*(i+1)/(m+1);return `<path d="${line([[x,y,z0],[x,y,z1]])}" stroke="${KZ}" stroke-width="3"/>`}).join(''):'')+fq(x0,z1-.12,x1,z1,'rgba(0,0,0,.18)',y);if(z0<3&&y>=D&&x0>=0)SP.push([(x0+x1)/2,y]);
+ return fq(x0-.1,z0-.1,x1+.1,z1+.1,KZ,y)+(sill?fq(x0-.16,z0-.2,x1+.16,z0-.08,'#d9d3c9',y)+fq(x0-.12,z1+.08,x1+.12,z1+.24,'#7c6a44',y):'')};
+const gwin=(y0,z0,y1,z1)=>{GL+=gq(y0,z0,y1,z1,z0<3?'url(#glB)':'url(#glE)');return gq(y0-.1,z0-.1,y1+.1,z1+.1,KZ)+gq(y0-.1,z0-.2,y1+.1,z0-.08,'#d9d3c9')};
+const X0=-2.3,X1=Wd+3.7,Y0=-1.6,Y1=D+3.4,T=.7;
+let g='';
+/* diorama-plaat */
+g+=poly([[X0,Y1,0],[X1,Y1,0],[X1,Y1,-T],[X0,Y1,-T]],'var(--soil)')+poly([[X1,Y0,0],[X1,Y1,0],[X1,Y1,-T],[X1,Y0,-T]],'var(--soil2)');
+g+=poly([[X0,Y0,0],[X1,Y0,0],[X1,Y1,0],[X0,Y1,0]],'#2f3a2c');
+g+=poly([[Wd,Y0,0],[X1,Y0,0],[X1,Y1,0],[Wd,Y1,0]],'var(--pave)');
+g+=poly([[X0,D,0],[Wd,D,0],[Wd,Y1,0],[X0,Y1,0]],'var(--grav)');
+/* traptreden naar de voordeur */
+for(let i=0;i<4;i++){const y=D+.6+i*.55;g+=box(4.1,y,0,5.8,y+.55,.48-i*.12,'#55575b','#46484c','#3c3e42')}
+/* stenen in het grind */
+[[.6,D+1.4,.5],[1.4,D+2.2,.35],[2.6,D+1.6,.4],[.9,D+2.8,.3]].forEach(([x,y,r])=>{g+=box(x,y,0,x+r*1.6,y+r,r*.8,'#5c5d60','#4a4b4e','#3f4043')});
+/* buurhuis, half zichtbaar */
+g+=`<g opacity=".55">`+fq(X0,0,0,E,'var(--bF)')+fq(X0,0,0,.5,'var(--plin)')+(()=>{const k=GL;const r=win(-2.0,.7,-.5,2.6,D,1)+win(-2.0,3.4,-.5,4.8,D,1)+fq(-2.0,.7,-.5,2.6,'#2b3644')+fq(-2.0,3.4,-.5,4.8,'#2b3644');GL=k;return r})()
+ +poly([[X0,-o,E-.25],[0,-o,E-.25],[0,D/2,R],[X0,D/2,R]],'var(--tileB)')+poly([[X0,D+o,E-.25],[0,D+o,E-.25],[0,D/2,R],[X0,D/2,R]],'var(--tile)')+`</g>`;
+/* aanbouw achter de woning, achterkant gelijk met de garage, plat dak met lichtkoepel */
+{const AB=-1.2,AH=3.0;g+=box(0,AB,0,Wd,0,AH,'#2f3237','var(--bF)','var(--bS)')+box(-.05,AB-.1,AH,Wd+.05,.05,AH+.2,'#2f3237','#25282c','#202226');
+ const kx=2.6,ky=-.9,kw=1.3,kd=.7;g+=box(kx,ky,AH+.2,kx+kw,ky+kd,AH+.42,'#d9d6d0','#c9c6bf','#b8b5ae');
+ const c=P(kx+kw/2,ky+kd/2,AH+.42);g+=`<ellipse cx="${c[0].toFixed(1)}" cy="${(c[1]-4).toFixed(1)}" rx="${(kw*K*.62).toFixed(1)}" ry="${(kd*K*.75).toFixed(1)}" fill="#b9cde0" opacity=".85"/><ellipse cx="${(c[0]-6).toFixed(1)}" cy="${(c[1]-8).toFixed(1)}" rx="${(kw*K*.25).toFixed(1)}" ry="${(kd*K*.25).toFixed(1)}" fill="#fff" opacity=".5"/>`;}
+/* huis: muren */
+g+=fq(0,0,Wd,E,'var(--bF)')+fq(0,0,Wd,E,'url(#bf)');
+g+=poly([[Wd,0,0],[Wd,D,0],[Wd,D,E],[Wd,D/2,R],[Wd,0,E]],'var(--bS)')+poly([[Wd,0,0],[Wd,D,0],[Wd,D,E],[Wd,D/2,R],[Wd,0,E]],'url(#bs)');
+g+=fq(0,0,Wd,E,'url(#wsh)')+gq(0,0,D,E,'url(#wsh)');
+g+=fq(0,0,Wd,.5,'var(--plin)')+gq(0,0,D,.5,'#562b20')+fq(0,.5,Wd,.58,'#8f3f2c');
+/* gevelbeeld: rollaag onder de dakrand */
+g+=fq(0,E-.42,Wd,E-.25,'#7c6a44');
+/* zijgevel: keukenraam en smal raampje */
+g+=gwin(D-1.0,1.6,D-.62,2.45)+gwin(GF+.3,1.0,GF+1.6,2.2);
+/* erker */
+g+=box(1.0,D,0,3.4,D+.3,5.35,'var(--erk)','var(--erk)','var(--erkS)');
+g+=win(1.2,.55,3.2,2.65,D+.3,0,0)+win(1.2,3.45,3.2,5.0,D+.3,2,0);SP.push([2.2,D+.3]);
+for(let z=2.85;z<3.3;z+=.15)g+=`<path d="${line([[1.05,D+.3,z],[3.35,D+.3,z]])}" stroke="var(--erkS)" stroke-width="1.5"/>`;
+/* bovenraam met luik */
+g+=fq(4.55,3.85,5.85,4.65,'var(--wood)')+fq(4.6,3.9,5.8,4.6,'#4b2c16')+fq(4.5,3.75,5.9,3.85,'#e8e2d8');
+/* voordeur met luifel */
+g+=fq(4.5,.45,5.55,2.65,'#2e3236')+fq(4.55,.5,5.5,2.6,'#3d4247')+fq(5.05,1.3,5.4,2.4,'url(#gl)')+fq(4.55,.5,4.65,2.6,'#30353a')+fq(4.7,.7,4.95,2.3,'#353a3f');
+g+=poly([[4.15,D,3.0],[5.95,D,3.0],[5.95,D+.95,2.65],[4.15,D+.95,2.65]],'var(--tile)')+poly([[4.15,D,3.0],[5.95,D,3.0],[5.95,D+.95,2.65],[4.15,D+.95,2.65]],'url(#tl)');
+g+=poly([[5.95,D,3.0],[5.95,D+.95,2.65],[5.95,D+.95,2.5],[5.95,D,2.85]],'var(--wood)');
+[4.3,5.8].forEach(x=>{g+=`<path d="${line([[x,D,1.6],[x,D+.7,2.6]])}" stroke="var(--wood)" stroke-width="5" stroke-linecap="round" fill="none"/>`});
+/* lampje en regenpijp */
+g+=fq(4.25,2.0,4.38,2.3,'#c9ccd0');
+g+=fq(4.7,1.45,4.82,1.52,'#b9a46a')+fq(4.95,.95,5.35,1.05,'#b9a46a')+fq(4.75,2.15,4.98,2.38,'#2a2d32');
+/* deurmat */
+g+=poly([[4.55,D+.05,.02],[5.5,D+.05,.02],[5.5,D+.55,.02],[4.55,D+.55,.02]],'#3a3128');
+g+=`<path d="${line([[Wd-.12,D,.5],[Wd-.12,D,E-.1]])}" style="stroke:#24272c" stroke-width="4"/>`;
+/* dak */
+g+=poly([[-.01,-o,E-.25],[Wd+o,-o,E-.25],[Wd+o,D/2,R],[-.01,D/2,R]],'var(--tileB)')+poly([[-.01,-o,E-.25],[Wd+o,-o,E-.25],[Wd+o,D/2,R],[-.01,D/2,R]],'url(#tl)');
+g+=poly([[-.01,D+o,E-.25],[Wd+o,D+o,E-.25],[Wd+o,D/2,R],[-.01,D/2,R]],'var(--tile)')+poly([[-.01,D+o,E-.25],[Wd+o,D+o,E-.25],[Wd+o,D/2,R],[-.01,D/2,R]],'url(#tl)');
+g+=poly([[Wd+o,D+o,E-.25],[Wd+o,D/2,R],[Wd+o,D/2,R-.28],[Wd+o,D+o,E-.53]],'#2e211d');
+g+=poly([[Wd+o,-o,E-.25],[Wd+o,D/2,R],[Wd+o,D/2,R-.28],[Wd+o,-o,E-.53]],'#261b18');
+g+=poly([[-.01,D+o,E-.25],[Wd+o,D+o,E-.25],[Wd+o,D+o,E-.5],[-.01,D+o,E-.5]],'#2a2d32');
+g+=box(-.05,D+o,E-.55,Wd+o+.05,D+o+.2,E-.32,'#4a4e55','#3b3f45','#33363b');
+g+=`<path d="${line([[-.01,D/2,R+.02],[Wd+o,D/2,R+.02]])}" stroke="#3d1d15" stroke-width="6" stroke-linecap="round"/><path d="${line([[-.01,D/2,R+.06],[Wd+o,D/2,R+.06]])}" stroke="#8a4a36" stroke-width="1.5"/>`;
+/* zonnepanelen: onderste rij 5, bovenste rij 4 (verschoven naar rechts, zoals op de foto) */
+const pan=(u0,v0,u1,v1)=>{let t=`<path d="M${[slope(u0,v0),slope(u1,v0),slope(u1,v1),slope(u0,v1)].map(ps).join('L')}Z" fill="url(#pv)" style="stroke:#8a9bb3" stroke-width="1.4"/>`;
+ const L=(a,b)=>`<path d="M${ps(a)}L${ps(b)}" stroke="#3c5272" stroke-width=".8"/>`;
+ for(let k=1;k<6;k++){const u=u0+(u1-u0)*k/6;t+=L(slope(u,v0),slope(u,v1))}
+ for(let k=1;k<4;k++){const v=v0+(v1-v0)*k/4;t+=L(slope(u0,v),slope(u1,v))}
+ return t+`<path d="M${[slope(u0,v0),slope(u1,v0),slope(u1,v1),slope(u0,v1)].map(ps).join('L')}Z" fill="url(#pvh)"/>`};
+for(let i=0;i<5;i++)g+=pan(2.05+i*.98,.05,2.98+i*.98,.36);
+for(let i=0;i<5;i++)g+=pan(2.05+i*.98,.39,2.98+i*.98,.70);
+for(let i=0;i<2;i++)g+=pan(2.55+i*2.0,.73,4.5+i*2.0,.90);
+/* schoorsteen */
+g+=box(.35,D/2-.45,R-1,1.05,D/2+.35,R+.95,'#4a4d53','#3b3e43','var(--bS)');
+g+=box(.28,D/2-.52,R+.95,1.12,D/2+.42,R+1.07,'#5a5d63','#44474c','#3a3d42');
+/* garage met plat dak en open voorkant */
+const G0=Wd+.05,G1=Wd+3.25,GB=-1.2,GH=2.75;
+g+=gq(GB,0,GF,GH,'var(--bS)',G1)+gq(GB,0,GF,GH,'url(#bs)',G1);
+g+=fq(G0,0,G1,GH,'var(--bF)',GF)+fq(G0,0,G1,GH,'url(#bf)',GF);
+g+=fq(G0+.22,0,G1-.22,2.38,'#3b3e43',GF)+fq(G0+.3,0,G1-.3,2.3,'#151311',GF)+fq(G0+.3,2.18,G1-.3,2.3,'#24262a',GF);
+g+=box(G0-.05,GB-.1,GH,G1+.1,GF+.1,GH+.22,'#2f3237','#25282c','#202226');
+const gy=GF-.05;
+/* airco-buitenunit tegen de zijgevel, boven het garagedak */
+{const ux0=Wd+.05,ux1=Wd+.85,uy0=2.3,uy1=3.75,uz0=GH+.22,uz1=GH+1.15;
+ g+=box(ux0,uy0+.15,uz0,ux1-.1,uy0+.3,uz0+.15,'#55585e','#44474c','#3a3d42')+box(ux0,uy1-.3,uz0,ux1-.1,uy1-.15,uz0+.15,'#55585e','#44474c','#3a3d42');
+ g+=box(ux0,uy0,uz0+.15,ux1,uy1,uz1,'#e9e8e4','#d6d4cf','#c4c2bd');
+ const cy=uy0+.55,cz=(uz0+.15+uz1)/2+.02,r=.34;const ring=k=>Array.from({length:28},(_,i)=>{const t=i/28*2*Math.PI;return ps([ux1,cy+k*Math.cos(t),cz+k*Math.sin(t)])}).join('L');
+ g+=`<path d="M${ring(r)}Z" fill="#2a2d31"/><path d="M${ring(r*.78)}Z" fill="none" stroke="#5d6066" stroke-width="1"/><path d="M${ring(r*.5)}Z" fill="none" stroke="#5d6066" stroke-width="1"/><path d="M${ps([ux1,cy-r,cz])}L${ps([ux1,cy+r,cz])}M${ps([ux1,cy,cz-r])}L${ps([ux1,cy,cz+r])}" stroke="#5d6066" stroke-width="1"/>`;
+ for(let k=0;k<5;k++){const y=uy0+1.05+k*.07;g+=`<path d="${line([[ux1,y,uz0+.35],[ux1,y,uz1-.15]])}" stroke="#a9a7a2" stroke-width="1.2"/>`}
+ g+=`<path d="${line([[Wd,D-2.35,2.75],[Wd,D-2.35,uz1-.2],[Wd,uy1,uz1-.2]])}" stroke="#cfcac2" stroke-width="3" fill="none"/>`;}
+/* apparaten in de garage */
+g+=fq(G0+.45,0,G0+.9,1.25,'#f2f0ec',gy)+fq(G0+.5,.95,G0+.85,1.05,'var(--bat)',gy);
+g+=fq(G0+1.0,0,G0+1.45,1.25,'#f2f0ec',gy)+fq(G0+1.05,.95,G0+1.4,1.05,'var(--bat)',gy);
+g+=fq(G0+1.6,0,G0+2.2,.9,'#f6f4f0',gy)+`<ellipse cx="${P(G0+1.9,gy,.45)[0]}" cy="${P(G0+1.9,gy,.45)[1]}" rx="7" ry="8" fill="url(#gl)" stroke="#9aa0a8" stroke-width="1.5"/>`;
+{const w1=P(G0+2.35,gy,.2),w2=P(G0+2.85,gy,.2);g+=`<g fill="none" style="stroke:#cfc9c1" stroke-width="2.5"><circle cx="${w1[0]}" cy="${w1[1]}" r="6"/><circle cx="${w2[0]}" cy="${w2[1]}" r="6"/><path d="${line([[G0+2.35,gy,.2],[G0+2.5,gy,.55],[G0+2.8,gy,.55],[G0+2.85,gy,.2]])}M${ps([G0+2.5,gy,.55])}L${ps([G0+2.42,gy,.95])}"/></g>`}
+/* tuin: haag links, buxusbollen in het grind, lantaarnpaal bij de trap */
+g+=box(X0+.05,D+.35,0,X0+.55,Y1-.15,.85,'#4a6a3c','#334c2b','#3b5832');
+for(let y=D+.5;y<Y1-.3;y+=.45){const q=P(X0+.3,y,.85);g+=`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="5" fill="#55784a" opacity=".7"/>`}
+const bol=(x,y,r)=>{const q=P(x,y,r*.9);const s=r*K*.95;return `<ellipse cx="${q[0].toFixed(1)}" cy="${(P(x,y,0)[1]).toFixed(1)}" rx="${(s*.9).toFixed(1)}" ry="${(s*.35).toFixed(1)}" fill="#000" opacity=".25"/><circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${s.toFixed(1)}" fill="#3f6234"/><circle cx="${(q[0]-s*.3).toFixed(1)}" cy="${(q[1]-s*.3).toFixed(1)}" r="${(s*.55).toFixed(1)}" fill="#5c8a49" opacity=".8"/>`};
+g+=bol(.75,D+.75,.42)+bol(3.2,D+2.7,.36)+bol(.4,Y1-.6,.3)+bol(3.6,D+.7,.3);
+{const b=P(3.75,D+2.95,0),t=P(3.75,D+2.95,1.75);g+=`<path d="M${b[0].toFixed(1)} ${b[1].toFixed(1)}L${t[0].toFixed(1)} ${t[1].toFixed(1)}" stroke="#2a2d31" stroke-width="4"/>`+box(3.62,D+2.82,1.7,3.88,D+3.08,2.05,'#2a2d31','#f2d38a','#d9b86a')+box(3.58,D+2.78,2.05,3.92,D+3.12,2.12,'#33363b','#2a2d31','#24272b')}
+/* brievenbus bij de oprit */
+g+=box(Wd+.35,Y1-.7,0,Wd+.45,Y1-.6,.9,'#2a2d31','#2a2d31','#222')+box(Wd+.2,Y1-.8,.9,Wd+.6,Y1-.5,1.2,'#2f3a4c','#26303f','#1f2733');
+/* netaansluiting: kastje bij de stoep */
+g+=box(X1-.9,Y1-.9,0,X1-.3,Y1-.4,1.0,'#3b443e','#323a35','#2b322d');
+$('world').innerHTML=g;
+$('lite').innerHTML=GL;
+{const lamp=(p,r)=>{const q=P(...p);return `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${r}" fill="url(#lampg)"/>`};
+ $('lamps').innerHTML=lamp([4.31,D,2.15],34)+lamp([3.75,D+2.95,1.9],46)+`<ellipse cx="${P(3.75,D+2.95,0)[0].toFixed(1)}" cy="${P(3.75,D+2.95,0)[1].toFixed(1)}" rx="70" ry="30" fill="url(#spill)"/>`;
+ $('lamps').dataset.spill=JSON.stringify(SP.map(([x,y])=>{const q=P(x,y+1.0,0);return [q[0].toFixed(1),q[1].toFixed(1)]}));
+ const wit='#eef2f6';
+ $('snowcap').innerHTML=poly([[-.01,D+o,E-.25],[Wd+o,D+o,E-.25],[Wd+o,D/2,R],[-.01,D/2,R]],wit,'opacity=".85"')+poly([[X0,D+o,E-.25],[0,D+o,E-.25],[0,D/2,R],[X0,D/2,R]],wit,'opacity=".6"')
+  +poly([[G0-.05,GB-.1,GH+.22],[G1+.1,GB-.1,GH+.22],[G1+.1,GF+.1,GH+.22],[G0-.05,GF+.1,GH+.22]],wit,'opacity=".9"')
+  +poly([[X0,D,0],[Wd,D,0],[Wd,Y1,0],[X0,Y1,0]],wit,'opacity=".55"')+poly([[X0,Y0,0],[0,Y0,0],[0,D,0],[X0,D,0]],wit,'opacity=".55"')
+  +box(X0+.05,D+.35,.85,X0+.55,Y1-.15,.95,wit,wit,'#cfd6de');}
+/* zon */
+if(0)$('x').innerHTML=`<g transform="translate(${P(X1,Y0,R+1)[0]-60},${P(X1,Y0,R+1)[1]})"><circle r="30" fill="var(--sun)"/><g stroke="var(--sun)" stroke-width="5" stroke-linecap="round">${Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return `<path d="M${(Math.cos(a)*40).toFixed(1)} ${(Math.sin(a)*40).toFixed(1)}L${(Math.cos(a)*52).toFixed(1)} ${(Math.sin(a)*52).toFixed(1)}"/>`}).join('')}</g></g>`;
+
+/* knooppunten: anker in de wereld, route vanaf de meterkast (H), chip-offset in schermpunten */
+const H=[4.0,D,.3];
+const N=[
+ {k:'zon',n:'Zon',c:'var(--sun)',a:slope(3.8,.45),route:[H,[3.8,D,.3],[3.8,D,E-.3],[3.8,D+o,E-.25],slope(3.8,.45)],off:[-150,-60]},
+ {k:'net',n:'Net',c:'var(--grid)',a:[X1-.6,Y1-.65,1.0],route:[H,[4.0,D+.25,.05],[4.0,D+1.05,.05]].concat([[X1-.6,D+1.05,.05],[X1-.6,Y1-.65,.05]]),off:[95,-15]},
+ {k:'boiler',n:'Boiler zolder',c:'var(--load)',a:[Wd,D/2,6.3],route:[H,[Wd,D,.3],[Wd,D/2,.3],[Wd,D/2,6.3]],off:[-45,-150]},
+ {k:'rest',n:'Huis overig',c:'var(--load)',a:[2.2,D+.3,1.6],route:[H,[2.2,D,.3],[2.2,D+.3,1.6]],off:[-150,20]},
+ {k:'airco',n:'Airco',c:'var(--load)',a:[Wd+.85,2.85,GH+.7],route:[H,[Wd,D,.3],[Wd,D-2.35,.3],[Wd,D-2.35,GH+.85],[Wd,3.75,GH+.85]],off:[70,-130]},
+ {k:'boilerK',n:'Boiler keuken',c:'var(--load)',a:[Wd,D-.4,1.0],route:[H,[Wd,D,.42],[Wd,D-.4,.42],[Wd,D-.4,1.0]],off:[-75,105]},
+ {k:'m1',n:'Accu M1',c:'var(--bat)',a:[G0+.67,gy,.7],route:[H,[4.0,D+.12,.05],[G0+.67,D+.12,.05],[G0+.67,gy,.05],[G0+.67,gy,.7]],off:[285,-215]},
+ {k:'m2',n:'Accu M2',c:'var(--bat)',a:[G0+1.22,gy,.7],route:[H,[4.0,D+.32,.05],[G0+1.22,D+.32,.05],[G0+1.22,gy,.05],[G0+1.22,gy,.7]],off:[262,-140]},
+ {k:'was',n:'Was + droger',c:'var(--load)',a:[G0+1.9,gy,.6],route:[H,[4.0,D+.52,.05],[G0+1.9,D+.52,.05],[G0+1.9,gy,.05],[G0+1.9,gy,.6]],off:[215,-60]},
+ {k:'scooter',n:'Scooter',c:'var(--load)',a:[G0+2.6,gy,.5],route:[H,[4.0,D+.72,.05],[G0+2.6,D+.72,.05],[G0+2.6,gy,.05],[G0+2.6,gy,.5]],off:[150,25]}
+];
+/* viewBox uit de tekening, met ruimte voor zon en chips */
+{const pts=[[X0,Y1,-T],[X1,Y1,-T],[X1,Y0,0],[X0,Y0,0],[X0,Y0,R+.6],[X1,Y0,R+2.6],[.7,D/2,R+1],[X1,Y0,R]].map(p=>P(...p));
+ N.forEach(n=>{const q=P(...n.a);pts.push([q[0]+n.off[0]-70,q[1]+n.off[1]-35],[q[0]+n.off[0]+70,q[1]+n.off[1]+35])});
+ const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);const vx=Math.min(...xs)-10,vy=Math.min(...ys)-10,vw=Math.max(...xs)-vx+10,vh=Math.max(...ys)-vy+10;
+ $('svg').setAttribute('viewBox',`${vx.toFixed(0)} ${vy.toFixed(0)} ${vw.toFixed(0)} ${vh.toFixed(0)}`);$('scene').style.aspectRatio=`${vw.toFixed(0)}/${vh.toFixed(0)}`;
+ N.forEach(n=>{n.d=line(n.route);const q=P(...n.a);n.cx=q[0]+n.off[0];n.cy=q[1]+n.off[1];n.px=((n.cx-vx)/vw*100).toFixed(2);n.py=((n.cy-vy)/vh*100).toFixed(2);n.ax=q[0];n.ay=q[1]});
+ $('leads').innerHTML=N.map(n=>`<path class="lead" d="M${n.ax.toFixed(1)} ${n.ay.toFixed(1)}L${n.cx.toFixed(1)} ${n.cy.toFixed(1)}"/><circle class="anc" cx="${n.ax.toFixed(1)}" cy="${n.ay.toFixed(1)}" r="4"/>`).join('');}
+
+N.forEach(n=>{if(n.k==='m1'||n.k==='m2')n.bat=true});
+
+function render(s){
+ const loads=s.boiler+s.boilerK+s.airco+s.was+s.scooter;
+ s.rest=Math.max(0,s.net+s.zon-s.m1-s.m2-loads);
+ /* ramen gloeien als er licht brandt op die verdieping */
+ const bg=s.lichten.some(l=>/begane/i.test(l.v)||/begane/i.test(l.z)),ev=s.lichten.some(l=>/eerste|verdieping|zolder/i.test(l.v));
+ $('glB').innerHTML=bg?'<stop offset="0" stop-color="#ffe39a"/><stop offset="1" stop-color="#f2b443"/>':'<stop offset="0" stop-color="#2b3644"/><stop offset="1" stop-color="#1c232c"/>';
+ LITBG=bg;if(typeof updLamps==='function')updLamps();
+ $('glE').innerHTML=ev?'<stop offset="0" stop-color="#ffe39a"/><stop offset="1" stop-color="#f2b443"/>':'<stop offset="0" stop-color="#2b3644"/><stop offset="1" stop-color="#1c232c"/>';
+ /* stromen */
+ $('flows').innerHTML=N.map(n=>{const v=s[n.k]||0;const on=Math.abs(v)>=20;
+  const rev=n.k==='zon'||(n.k==='net'&&v>0)||(n.bat&&v<0);
+  const dur=on?Math.max(.35,1.6-Math.abs(v)/2500):1;
+  return `<path class="flow${on?'':' idle'}${rev?' rev':''}" d="${n.d}" stroke="${n.c}" style="animation-duration:${dur.toFixed(2)}s;stroke-width:${on?Math.min(8,3.5+Math.abs(v)/700):2.5}"/>`}).join('');
+ $('chips').innerHTML=N.map(n=>{const v=s[n.k]||0;const on=Math.abs(v)>=20;let lab='';
+  if(n.k==='net')lab=v<0?'teruglevering':'afname';
+  else if(n.bat)lab=(v>=20?'laadt':v<=-20?'ontlaadt':'stand-by')+' · '+(n.k==='m1'?s.soc1:s.soc2)+'%';
+  return `<div class="chip${on?'':' off'}" style="left:${n.px}%;top:${n.py}%"><i>${esc(n.n)}</i><b>${esc(W(v))}</b>${lab?`<i>${esc(lab)}</i>`:''}</div>`}).join('');
+ /* balans */
+ const bron=[['Zon',s.zon,'var(--sun)'],['Net',Math.max(0,s.net),'var(--grid)'],['Accu',Math.max(0,-s.m1)+Math.max(0,-s.m2),'var(--bat)']];
+ const best=[['Huis overig',s.rest,'var(--load)'],['Boilers',s.boiler+s.boilerK,'#c77b30'],['Airco',s.airco,'#3d9b9b'],['Was + droger',s.was,'#7a6fd0'],['Scooter',s.scooter,'#5c8a3a'],['Accu laden',Math.max(0,s.m1)+Math.max(0,s.m2),'var(--bat)'],['Teruglevering',Math.max(0,-s.net),'var(--grid)']];
+ const bar=(arr,id)=>{const t=arr.reduce((a,b)=>a+b[1],0)||1;$(id).innerHTML=arr.filter(a=>a[1]>=20).map(a=>`<div style="width:${a[1]/t*100}%;background:${a[2]}"></div>`).join('');$(id+'k').innerHTML=arr.filter(a=>a[1]>=20).map(a=>`<span style="--c:${a[2]}">${esc(a[0])} ${esc(W(a[1]))}</span>`).join('')};
+ bar(bron,'src');bar(best,'dst');
+ const huis=s.rest+loads;
+ $('tot').innerHTML=`${esc(W(huis))} <small>in huis</small>`;
+ const eigen=huis?Math.round(Math.min(huis,s.zon+Math.max(0,-s.m1)+Math.max(0,-s.m2))/huis*100):0;
+ $('self').textContent=eigen+'% uit eigen zon en accu';
+ const big=best.slice(1,5).sort((a,b)=>b[1]-a[1])[0];
+ $('headline').textContent=s.net<-20?'Je levert zon terug aan het net':eigen>=90?'Het huis draait op eigen stroom':big[1]>=300?`${big[0]} vraagt nu het meest`:'Het huis draait nu op het net';
+ /* accu */
+ const V=s.V;
+ $('bats').innerHTML=[['M1',s.soc1,s.m1],['M2',s.soc2,s.m2]].map(([n,soc,p])=>`<div class="bat"><div class="cell"><div class="fill" style="height:calc(${soc}% - 6px)"></div>${V.socMin!=null?`<div class="mark" style="bottom:${V.socMin}%"></div>`:''}</div><div><div class="soc">${soc}%</div><div class="note">${n} · ${p>=20?'laadt '+esc(W(p)):p<=-20?'levert '+esc(W(p)):'stand-by'}</div></div></div>`).join('');
+ $('bnote').textContent=(V.socMin!=null?`Stippellijn: ondergrens ${V.socMin}%. `:'')+(V.nachtDoel!=null?`Nachtdoel ${V.nachtDoel}%.`:'');
+ /* prijs */
+ $('price').innerHTML=`${esc(eur(s.prijs))} <small>/kWh</small>`;
+ const serie=PSER=s.p24||s.uren.map((v,i)=>({h:(s.h0+i)%24,v,f:false}));
+ const u=serie.map(x=>x.v).filter(v=>v!=null&&isFinite(v));
+ if(u.length){const lm=V.laadMax!=null?V.laadMax:Math.min(...u),ol=V.ontlaad!=null?V.ontlaad:Math.max(...u);
+  const mx=Math.max(...u,ol)*1.05,mn=Math.min(0,Math.min(...u,lm)*.85),h=v=>Math.max(2,(v-mn)/(mx-mn)*100);
+  const cols=`repeat(${serie.length},minmax(0,1fr))`;$('bars').style.gridTemplateColumns=cols;$('hrs').style.gridTemplateColumns=cols;
+  $('bars').innerHTML=serie.map((x,i)=>`<div class="bar${x.v<=lm?' lo':x.v>=ol?' hi':''}${i===0?' now':''}${x.f?' fc':''}${x.h===0&&i>0?' mid':''}" style="height:${h(x.v)}%"></div>`).join('')+
+   (V.ontlaad!=null?`<div class="thr" style="--c:var(--warn);bottom:${h(V.ontlaad)}%"></div>`:'')+(V.laadMax!=null?`<div class="thr" style="--c:var(--ok);bottom:${h(V.laadMax)}%"></div>`:'');
+  const lang=serie.length>12;
+  $('hrs').innerHTML=serie.map((x,i)=>`<span>${i===0?'nu':(!lang||(x.h%3===0&&i>1))?String(x.h).padStart(2,'0'):''}</span>`).join('');
+  const ks=serie.map((x,i)=>[x,i]).filter(([x,i])=>i>0&&!x.f);
+  const lo=ks.length?ks.reduce((a,b)=>b[0].v<a[0].v?b:a):null,hi=ks.length?ks.reduce((a,b)=>b[0].v>a[0].v?b:a):null;
+  const hh=x=>String(x.h).padStart(2,'0')+':00';
+  $('pnext').innerHTML=lo?`laagst ${esc(hh(lo[0]))} <b style="color:var(--ok)">${esc(eur(lo[0].v))}</b><br>duurst ${esc(hh(hi[0]))} <b style="color:var(--warn)">${esc(eur(hi[0].v))}</b>`:'';
+  $('pnote').textContent=(s.p24?'Komende 24 uur per uur':'Komende 8 uur')+(serie.some(x=>x.f)?' · lichte balken zijn een verwachting':'')+(V.laadMax!=null?' · groen = laden':'')+(V.ontlaad!=null?', rood = ontladen':'');}
+ /* vandaag */
+ const d=s.dag||{};const has=k=>d[k]!=null;
+ const geladen=(d.m1in||0)+(d.m2in||0),ontladen=(d.m1uit||0)+(d.m2uit||0);
+ const verbruik=has('imp')?(d.imp-(d.exp||0)+(d.zon||0)-geladen+ontladen):null;{const n=new Date(),u=n.getHours()+n.getMinutes()/60;VERB=verbruik!=null&&u>1?verbruik/u:null}
+ if(typeof tekenPlan==='function')tekenPlan(s);
+ const rij=(n,v,c)=>`<div class="kv"><span style="--c:${c}">${esc(n)}</span><b>${esc(v)}</b></div>`;
+ $('dag').innerHTML=rij('Verbruik huis',kwh(verbruik),'var(--load)')+rij('Zon opgewekt',kwh(d.zon),'var(--sun)')+rij('Van het net',kwh(d.imp),'var(--grid)')+rij('Teruggeleverd',kwh(d.exp),'var(--grid)')+rij('Accu geladen',kwh(has('m1in')?geladen:null),'var(--bat)')+rij('Accu geleverd',kwh(has('m1uit')?ontladen:null),'var(--bat)')+
+  (s.kosten?rij('Stroomkosten',(s.kosten.netto<0?'−':'')+('€'+Math.abs(s.kosten.netto).toFixed(2)).replace('.',','),'#d9a441'):'')+
+  (V.besparing!=null?rij('Besparing accu',('€'+Number(V.besparing).toFixed(2)).replace('.',','),'var(--ok)'):'');
+ const e2=v=>('€'+v.toFixed(2)).replace('.',',');
+ $('dnote').textContent=startStand?`Geteld vanaf ${hhmm(startStand)}, Homey Insights niet bereikbaar.`:((s.kosten?`Kosten: afname ${e2(s.kosten.imp)}, teruglevering −${e2(s.kosten.exp)}. `:'')+(V.forecast!=null?`Zonverwachting ${kwh(Number(V.forecast))}.`:''));
+ /* airco en temperaturen */
+ const a=s.ac,MODE={heat:'verwarmen',cool:'koelen',auto:'automatisch',dry:'ontvochtigen',fan:'ventileren',off:'uit'};
+ $('ac').innerHTML=`<div class="row"><div class="big">${esc(C(s.bg!=null?s.bg:a.t))} <small>begane grond</small></div><div class="note">${a.on?`airco ${esc(C(a.t))} · ${esc(MODE[a.mode]||a.mode||'')} naar ${esc(C(a.doel))}<br>${a.comp?'compressor draait':'compressor rust'} · ${esc(W(s.airco))}`:`airco ${esc(C(a.t))} · staat uit`}</div></div>`;
+ $('temps').innerHTML=s.temp.filter(t=>t[1]!=null).map(t=>`<span class="pill">${esc(t[0])} <b>${esc(C(t[1]))}</b></span>`).join('');
+ /* lichten */
+ const per={};s.lichten.forEach(l=>{(per[l.z]=per[l.z]||[]).push(l.n)});
+ const zones=Object.keys(per).sort((x,y)=>per[y].length-per[x].length);
+ $('ln').textContent=s.lichten.length?`${s.lichten.length} aan`:'alles uit';
+ $('licht').innerHTML=zones.length?zones.map(z=>`<div class="lz"><b>${esc(z)}</b><span>${esc(per[z].join(', '))}</span></div>`).join(''):'<div class="note">Er brandt nergens licht.</div>';
+}
+
+/* ===== klok, status en lus ===== */
+function klok(){const n=new Date();$('klok').textContent=n.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});$('datum').textContent=n.toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'});
+ const oud=last&&Date.now()-last>60000;$('stat').className='stat'+(fout||oud?' bad':'');
+ $('stat').textContent=DEMO?'Voorbeelddata: voeg ?homey=…&key=… toe aan het adres':fout?`Geen verbinding met Homey${last?' sinds '+hhmm(last):''} (${fout})`:last?'Live uit Homey · '+hhmm(last)+' · v33'+(RAND?' · rand '+RAND:'')+(ZOOM!==1?' · zoom '+ZOOM:''):'Verbinden met Homey…'}
+async function tik(){if(document.hidden)return;try{await haalApparaten();render(snap())}catch(e){fout=e.message||'fout';document.body.classList.add('stale')}if(!fout)document.body.classList.remove('stale');klok()}
+async function start(){klok();setInterval(klok,15000);
+ if(DEMO){AFVAL=DEMOAFVAL;tekenAfval();render(JSON.parse(JSON.stringify(DEMODATA)));WX=Q.get('weer')==='uit'?null:DEMOWX;tekenWeer();tekenLucht();setInterval(tekenLucht,60000);return}
+ setInterval(tekenLucht,60000);tekenLucht();
+ await Promise.all([haalZones(),haalVars()]);await tik();await haalDag();render(snap());
+ setInterval(tik,5000);setInterval(haalVars,60000);setInterval(haalZones,3600000);setInterval(()=>haalDag(),600000);haalWeer();setInterval(haalWeer,900000);haalAfval();setInterval(haalAfval,1800000);haalZonAct();setInterval(haalZonAct,600000);setInterval(tekenZon,60000)}
+/* ===== passend maken op elk scherm + tegen inbranden een paar pixels schuiven ===== */
+let sh=0;
+function vw(){const vv=window.visualViewport,de=document.documentElement;const ws=[innerWidth,de.clientWidth,vv&&vv.width].filter(x=>x>0),hs=[innerHeight,de.clientHeight,vv&&vv.height].filter(x=>x>0);return [Math.min(...ws),Math.min(...hs)]}
+const ZOOM=parseFloat(Q.get('zoom')||kept('zoom')||'1')||1;if(Q.get('zoom'))keep('zoom',Q.get('zoom'));
+const RAND=Math.max(0,Math.min(15,parseFloat(Q.get('rand')||kept('rand')||'0')||0));if(Q.get('rand'))keep('rand',Q.get('rand'));
+const TEL=(Q.get('tel')||kept('tel'))==='1';if(Q.get('tel'))keep('tel',Q.get('tel'));if(TEL)document.documentElement.classList.add('tel');
+function fit(){const [W0,H0]=vw();if(TEL){document.documentElement.classList.add('scroll');const s=W0/540*ZOOM,t=$('tvw'),sc=$('scene'),hw=sc.parentNode.clientWidth-16;if(hw>0)sc.style.zoom=(hw/800).toFixed(4);t.style.transform=`scale(${s})`;document.body.style.height=Math.ceil(t.offsetHeight*s)+'px';return}if((Q.get('knoppen')||kept('knoppen'))==='1'){document.documentElement.classList.add('scroll');const s=W0/1920*ZOOM,t=$('tvw');t.style.transform=`translate(0px,0px) scale(${s})`;document.body.style.height=Math.ceil(t.offsetHeight*s)+'px';return}const mx=W0*RAND/100,my=H0*RAND/100,w=W0-2*mx,h=H0-2*my;const s=Math.min(w/1920,h/1080)*ZOOM;const dx=mx+Math.max(0,(w-1920*s)/2)+[0,3,3,0][sh],dy=my+Math.max(0,(h-1080*s)/2)+[0,0,3,3][sh];
+ $('tvw').style.transform=`translate(${dx}px,${dy}px) scale(${s})`}
+addEventListener('resize',fit);if(window.visualViewport)visualViewport.addEventListener('resize',fit);fit();setTimeout(fit,500);setTimeout(fit,2000);setInterval(()=>{sh=(sh+1)%4;fit()},180000);
+
+/* ===== weer: nu uit Homey, verwachting van Open-Meteo (gratis, geen account) ===== */
+const WMO={0:['☀️','onbewolkt'],1:['🌤️','vrijwel onbewolkt'],2:['⛅','half bewolkt'],3:['☁️','bewolkt'],45:['☁️','mist'],48:['☁️','rijpmist'],51:['🌦️','lichte motregen'],53:['🌦️','motregen'],55:['🌧️','dichte motregen'],56:['🌧️','ijzel'],57:['🌧️','ijzel'],61:['🌦️','lichte regen'],63:['🌧️','regen'],65:['🌧️','zware regen'],66:['🌧️','ijzelregen'],67:['🌧️','ijzelregen'],71:['🌨️','lichte sneeuw'],73:['🌨️','sneeuw'],75:['❄️','zware sneeuw'],77:['🌨️','sneeuwkorrels'],80:['🌦️','buien'],81:['🌧️','regenbuien'],82:['⛈️','zware buien'],85:['🌨️','sneeuwbuien'],86:['❄️','zware sneeuwbuien'],95:['⛈️','onweer'],96:['⛈️','onweer met hagel'],99:['⛈️','zwaar onweer']};
+const wm=(c,dag)=>{const w=WMO[c]||['🌡️',''];return dag===0&&c<=2?[c<=1?'🌙':'☁️',w[1]]:w};
+let LOC=null,WX=null;
+async function haalLocatie(){if(LOC)return;const la=Q.get('lat')||kept('lat'),lo=Q.get('lon')||kept('lon');
+ if(la&&lo){LOC={lat:+la,lon:+lo};if(Q.get('lat'))keep('lat',la),keep('lon',lo);return}
+ if(DEMO)return;
+ for(const p of ['manager/geolocation/option/location','manager/geolocation/location']){try{const r=await api(p);const v=r.value||r;if(v&&v.latitude!=null){LOC={lat:v.latitude,lon:v.longitude};return}}catch(e){}}}
+async function haalWeer(){if(Q.get('weer')==='uit')return;await haalLocatie();
+ if(LOC){try{const u='https://api.open-meteo.com/v1/forecast?latitude='+LOC.lat.toFixed(2)+'&longitude='+LOC.lon.toFixed(2)+'&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover,is_day,snowfall&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,sunrise,sunset&timezone=Europe%2FAmsterdam&forecast_days=2&wind_speed_unit=kmh';
+  const r=await fetch(u,{cache:'no-store'});if(r.ok){WX=await r.json();tekenWeer();tekenLucht();return}}catch(e){}}
+ if(!DEMO){try{const w=await api('manager/weather/weather');WX={homey:w};tekenWeer()}catch(e){}}}
+const WR=['N','NO','O','ZO','Z','ZW','W','NW'];
+function tekenWeer(){const el=$('wx');if(!WX){el.innerHTML='';return}
+ if(WX.homey){const w=WX.homey;el.innerHTML=`<div class="tmp">${esc(C(w.temperature))}</div><div class="ds">Buiten nu<br>${w.humidity!=null?esc(Math.round(w.humidity*(w.humidity<=1?100:1))+'% vocht'):''}</div>`;return}
+ const c=WX.current,d=WX.daily,h=WX.hourly,[ic,txt]=wm(c.weather_code,c.is_day);
+ const nu=new Date();let i0=h.time.findIndex(t=>new Date(t)>nu);if(i0<0)i0=0;
+ const uren=[0,2,4,6,8,10].map(k=>i0+k).filter(i=>i<h.time.length);
+ const wind=Math.round(c.wind_speed_10m),bft=[1,6,12,20,29,39,50,62,75,89,103,118].findIndex(x=>wind<x);
+ el.innerHTML=`<div class="ic">${ic}</div><div><div class="tmp">${esc(C(c.temperature_2m))}</div></div>
+  <div class="ds"><b>${esc(txt)}</b>, voelt als ${esc(C(c.apparent_temperature))}<br>Vandaag ${esc(C(d.temperature_2m_min[0]))} tot ${esc(C(d.temperature_2m_max[0]))} · regen ${esc(String(d.precipitation_probability_max[0]??'–'))}%<br>Wind ${esc(WR[Math.round(c.wind_direction_10m/45)%8])} ${bft<0?11:bft} Bft · morgen ${esc(C(d.temperature_2m_max[1]))} ${wm(d.weather_code?d.weather_code[1]:null)[0]}</div>
+  <div class="wh">${uren.map(i=>`<div><span>${esc(String(new Date(h.time[i]).getHours()).padStart(2,'0'))}</span><i>${wm(h.weather_code[i],h.is_day?h.is_day[i]:1)[0]}</i><b>${Math.round(h.temperature_2m[i])}°</b><span>${h.precipitation_probability[i]??0}%</span></div>`).join('')}</div>`}
+const DEMOWX={current:{temperature_2m:4.7,apparent_temperature:1.9,weather_code:2,cloud_cover:45,wind_speed_10m:17,wind_direction_10m:225,precipitation:0},daily:{temperature_2m_min:[1.8,3.1],temperature_2m_max:[6.4,8.2],precipitation_probability_max:[35,70],weather_code:[3,61],sunrise:[(()=>{const t=new Date();t.setHours(8,32,0,0);return t.toISOString()})()],sunset:[(()=>{const t=new Date();t.setHours(16,29,0,0);return t.toISOString()})()]},
+ hourly:{time:Array.from({length:14},(_,i)=>{const t=new Date();t.setMinutes(0,0,0);t.setHours(t.getHours()+i);return t.toISOString()}),temperature_2m:[5,5,5,4,4,3,3,3,2,2,2,2,1,1],precipitation_probability:[5,10,10,20,30,35,30,20,10,10,5,5,5,5],weather_code:[3,3,3,61,61,61,3,3,2,2,1,1,0,0]}};
+/* ===== lucht: zon of maan, wolken, regen, sneeuw, mist en onweer, naar het echte weer ===== */
+if(Q.get('anim')==='uit')document.body.classList.add('noanim');
+const RG=[51,53,55,56,57,61,63,65,66,67,80,81,82],SN=[71,73,75,77,85,86],ON=[95,96,99],MI=[45,48];
+const STERK={51:1,56:1,61:1,80:1,71:1,85:1,77:1,53:2,63:2,81:2,73:2,66:2,55:3,57:3,65:3,67:3,82:3,75:3,86:3,95:3,96:3,99:3};
+let rnd=7;const R1=()=>{rnd=(rnd*16807)%2147483647;return (rnd-1)/2147483646};
+function luchtToestand(){
+ const nu=Date.now(),d0=new Date();d0.setHours(0,0,0,0);
+ let code=null,cover=null,rise=d0.getTime()+8.5*36e5,set=d0.getTime()+16.5*36e5,sneeuwt=false;
+ if(WX&&WX.current){code=WX.current.weather_code;cover=WX.current.cloud_cover;sneeuwt=(WX.current.snowfall||0)>0;
+  if(WX.daily&&WX.daily.sunrise){rise=+new Date(WX.daily.sunrise[0]);set=+new Date(WX.daily.sunset[0])}}
+ if(code==null)code=2;if(cover==null)cover=({0:5,1:25,2:55,3:95}[code]!=null?{0:5,1:25,2:55,3:95}[code]:90);
+ const SCH=35*60000;let fase=nu<rise-SCH||nu>set+SCH?'nacht':(Math.abs(nu-rise)<=SCH||Math.abs(nu-set)<=SCH)?'schemer':'dag';
+ const t=Q.get('lucht');
+ if(t){const m={helder:[0,5],bewolkt:[3,95],halfbewolkt:[2,50],regen:[63,100],motregen:[51,90],sneeuw:[73,100],onweer:[95,100],mist:[45,100]};
+  if(m[t]){code=m[t][0];cover=m[t][1]}if(t==='nacht'){fase='nacht';code=1;cover=15}if(t==='schemer'){fase='schemer';code=2;cover=40}
+  const f=Q.get('fase');if(f)fase=f}
+ return {nu,rise,set,code,cover,fase,regen:RG.includes(code)||ON.includes(code),sneeuw:SN.includes(code)||sneeuwt,onweer:ON.includes(code),mist:MI.includes(code),sterk:STERK[code]||1}}
+function maanFase(){return (((Date.now()-Date.UTC(2000,0,6,18,14))/86400000)%29.530588853+29.530588853)%29.530588853/29.530588853}
+function maanPad(r,p){const c=Math.cos(2*Math.PI*p),rx=(Math.abs(c)*r).toFixed(1),rechts=p<.5;
+ const o=rechts?1:0,tm=rechts?(c>0?0:1):(c>0?1:0);return `M0 ${-r}A${r} ${r} 0 0 ${o} 0 ${r}A${rx} ${r} 0 0 ${tm} 0 ${-r}Z`}
+function wolk(x,y,sc,kl,dur,del,op){
+ return `<g transform="translate(${x.toFixed(0)},${y.toFixed(0)}) scale(${sc.toFixed(2)})" opacity="${op}"><g class="drift" style="animation-duration:${dur.toFixed(0)}s;animation-delay:${del.toFixed(0)}s">
+ <ellipse cx="50" cy="30" rx="78" ry="14" fill="#000" opacity=".10"/>
+ <circle cx="0" cy="8" r="28" fill="${kl[1]}"/><circle cx="38" cy="-10" r="36" fill="${kl[1]}"/><circle cx="78" cy="0" r="30" fill="${kl[1]}"/><circle cx="108" cy="12" r="20" fill="${kl[1]}"/><rect x="-26" y="6" width="152" height="26" rx="13" fill="${kl[1]}"/>
+ <circle cx="-2" cy="4" r="25" fill="${kl[0]}"/><circle cx="35" cy="-14" r="32" fill="${kl[0]}"/><circle cx="74" cy="-4" r="26" fill="${kl[0]}"/><circle cx="104" cy="9" r="16" fill="${kl[0]}"/></g></g>`}
+let LKEY='';
+function tekenLucht(){
+ const L=luchtToestand();
+ /* hemelkleur */
+ const grijs=L.cover>=80||L.regen||L.sneeuw||L.mist;
+ const HEMEL={nacht:grijs?['#0d111a','#1b202b']:['#060a17','#16203a'],schemer:grijs?['#2a2e3a','#5b5258']:['#1d2547','#7a4a52'],dag:L.onweer?['#262b33','#4a525c']:L.regen?['#3a434e','#66707b']:L.sneeuw?['#5d6672','#a3acb6']:L.mist?['#59616b','#8d959e']:L.cover>=80?['#45505d','#7d8894']:L.cover>=40?['#2f5a86','#7298bd']:['#21558f','#6aa2d3']};
+ const hc=HEMEL[L.fase];
+ const key=[L.fase,L.code,Math.round(L.cover/10),grijs].join('|');
+ if(key!==LKEY){LKEY=key;rnd=7;
+  let a=`<defs><linearGradient id="hm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hc[0]}"/><stop offset="1" stop-color="${hc[1]}"/></linearGradient>
+  <radialGradient id="zg"><stop offset="0" stop-color="#ffe7a0" stop-opacity=".9"/><stop offset=".35" stop-color="#ffcf55" stop-opacity=".35"/><stop offset="1" stop-color="#ffb000" stop-opacity="0"/></radialGradient>
+  <radialGradient id="mg"><stop offset="0" stop-color="#e8ecff" stop-opacity=".45"/><stop offset="1" stop-color="#9fb0ff" stop-opacity="0"/></radialGradient></defs>
+  <rect x="-200" y="-200" width="1220" height="1300" fill="url(#hm)"/>`;
+  /* sterren */
+  if(L.fase==='nacht'&&L.cover<70){for(let i=0;i<70;i++){const x=R1()*820,y=R1()*420,r=R1()<.15?1.8:1.1;a+=`<circle class="tw" cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r}" fill="#fff" style="animation-delay:-${(R1()*4).toFixed(1)}s;animation-duration:${(3+R1()*4).toFixed(1)}s"/>`}}
+  /* zon of maan (positie volgt in plaats()) */
+  const toon=(L.regen||L.sneeuw||L.mist)?0:L.cover<60?1:L.cover<85?.55:.18;
+  if(L.fase!=='nacht')a+=`<g id="hz" opacity="${toon}"><circle r="95" fill="url(#zg)"/><g class="rays">${Array.from({length:12},(_,i)=>{const w=i*Math.PI/6;return `<path d="M${(Math.cos(w)*44).toFixed(1)} ${(Math.sin(w)*44).toFixed(1)}L${(Math.cos(w)*60).toFixed(1)} ${(Math.sin(w)*60).toFixed(1)}" stroke="#ffd24a" stroke-width="5" stroke-linecap="round"/>`}).join('')}</g><circle r="34" fill="${L.fase==='schemer'?'#ffb347':'#ffd23f'}"/></g>`;
+  else {const p=maanFase();a+=`<g id="hz" opacity="${toon}"><circle r="80" fill="url(#mg)"/><circle r="30" fill="#2b3148" opacity=".55"/><path d="${maanPad(30,p)}" fill="#f1ecd6"/><circle cx="-8" cy="-6" r="5" fill="#000" opacity=".06"/><circle cx="9" cy="10" r="4" fill="#000" opacity=".06"/></g>`}
+  /* wolken */
+  const KL=L.fase==='nacht'?['#3a4256','#2a3040']:L.fase==='schemer'?['#a48a92','#6f6070']:(L.regen||L.onweer)?['#8d959f','#69717c']:grijs?['#c3c9d0','#9aa2ac']:['#f6f8fb','#d7dee7'];
+  const n=Math.round(L.cover/100*9);
+  if(L.cover>=80||L.regen||L.sneeuw)for(let i=0;i<5;i++)a+=wolk(-60+i*190,-25+R1()*25,1.5+R1()*.4,[KL[1],KL[1]],400+R1()*200,-R1()*400,.95).replace('class="drift"','class="drift" ').replace(/animation-duration:\d+s/,'animation-duration:900s');
+  for(let i=0;i<n;i++){const y=25+R1()*230,sc=.55+R1()*.75,dur=170+R1()*200;a+=wolk(0,y,sc,KL,dur,-R1()*dur,(.75+R1()*.25).toFixed(2))}
+  if(L.onweer)a+=`<rect class="flash" x="-200" y="-200" width="1220" height="1300" fill="#e8f0ff"/>`;
+  $('sky').innerHTML=a;
+  /* neerslag en mist voor het huis langs */
+  let f='';
+  if(L.regen){const m=[0,45,85,140][L.sterk];for(let i=0;i<m;i++){const x=R1()*900,y=-60-R1()*40,d=.55+R1()*.35;f+=`<path class="drop" d="M${x.toFixed(0)} ${y.toFixed(0)}l-3 ${(12+R1()*8).toFixed(0)}" stroke="#a9c8f0" stroke-opacity="${(.35+R1()*.35).toFixed(2)}" stroke-width="1.6" stroke-linecap="round" style="animation-duration:${d.toFixed(2)}s;animation-delay:-${(R1()*d).toFixed(2)}s"/>`}}
+  if(L.sneeuw&&!L.regen){const m=[0,45,80,130][L.sterk];for(let i=0;i<m;i++){const x=R1()*840,y=-30-R1()*30,d=8+R1()*7;f+=`<circle class="flake" cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${(1.6+R1()*2.4).toFixed(1)}" fill="#fff" opacity="${(.55+R1()*.4).toFixed(2)}" style="animation-duration:${d.toFixed(1)}s;animation-delay:-${(R1()*d).toFixed(1)}s"/>`}}
+  if(L.mist){const mc=L.fase==='nacht'?'#8a94a1':'#d3d9e0',mo=L.fase==='nacht'?.10:.14;
+   f+=`<defs><linearGradient id="mg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mc}" stop-opacity="0"/><stop offset="1" stop-color="${mc}" stop-opacity="${mo}"/></linearGradient></defs><rect x="0" y="300" width="820" height="600" fill="url(#mg)"/>`;
+   for(let i=0;i<3;i++){const y=600+i*90;f+=`<g class="mist" style="animation-duration:${(20+i*6)}s"><ellipse cx="410" cy="${y}" rx="560" ry="30" fill="${mc}" fill-opacity="${(mo*.6).toFixed(2)}"/></g>`}}
+  $('fx').innerHTML=f;
+  /* huis bij nacht/schemer donkerder, bij grijs weer iets valer; sneeuwkap bij sneeuw */
+  $('wg').setAttribute('filter',L.fase==='nacht'?'url(#fN)':L.fase==='schemer'?'url(#fS)':grijs?'url(#fG)':'');
+  $('snowcap').style.display=L.sneeuw&&(!WX||!WX.current||WX.current.temperature_2m<=1.5||Q.get('lucht')==='sneeuw')?'':'none';
+ }
+ LF=L.fase;updLamps();
+ /* zon- of maanstand: boog van opkomst naar ondergang */
+ const hz=$('hz');if(hz){let f;
+  if(L.fase!=='nacht')f=(L.nu-L.rise)/(L.set-L.rise);
+  else{let s0=L.set,r1=L.rise+864e5;if(L.nu<L.rise){s0=L.set-864e5;r1=L.rise}f=(L.nu-s0)/(r1-s0)}
+  f=Math.max(.03,Math.min(.97,f));const x=90+f*640,y=210-Math.sin(Math.PI*f)*150;hz.setAttribute('transform',`translate(${x.toFixed(0)},${y.toFixed(0)})`)}}
+let LF='dag';
+function updLamps(){const el=$('lamps');if(!el)return;const aan=LF!=='dag';el.style.display=aan?'':'none';
+ const old=el.querySelectorAll('.sp');old.forEach(x=>x.remove());
+ if(aan&&LITBG){let sp='';try{JSON.parse(el.dataset.spill||'[]').forEach(([x,y])=>{sp+=`<ellipse class="sp" cx="${x}" cy="${y}" rx="60" ry="22" fill="url(#spill)"/>`})}catch(e){}el.insertAdjacentHTML('beforeend',sp)}}
+
+/* ===== bediening (tablet): &knoppen=1 ===== */
+const KNOP=(Q.get('knoppen')||kept('knoppen'))==='1',UI=KNOP||TEL;if(!UI)document.documentElement.classList.add('tv');if(Q.get('knoppen'))keep('knoppen',Q.get('knoppen'));
+const BED={eettafel:'a553c2ed-df4c-4c25-b430-a26592061ad6',bios:'0167928b-90e1-4db4-867f-0990361be09b',norm:'c951dd38-47d7-42d9-8976-f11f34c98bec'};
+let DEMOK={eet:true,dim:.1,bios:false},BUSY='';
+async function stuur(method,p,body){const r=await fetch(BASE+'/api/'+p,{method,headers:{Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ if(r.status===401||r.status===403)throw new Error('Geen rechten. Geef deze API-sleutel ook "Apparaten bedienen" en "Flows starten".');if(!r.ok)throw new Error('HTTP '+r.status)}
+function tekenKnoppen(){if(!KNOP)return;$('bed').style.display='';
+ const eet=DEMO?DEMOK.eet:cap(BED.eettafel,'onoff'),dim=DEMO?DEMOK.dim:cap(BED.eettafel,'dim'),bios=DEMO?DEMOK.bios:vv('bioscoopmodus actief')===true;
+ const k=(id,cls,ic,t,sub)=>`<button class="kn ${cls}${BUSY===id?' busy':''}" data-k="${id}"><i>${ic}</i>${esc(t)}<small>${esc(sub)}</small></button>`;
+ const DS=[10,25,50,75,100],cur=eet&&dim!=null?Math.round(dim*100):-1,best=cur<0?-1:DS.reduce((a,b)=>Math.abs(b-cur)<Math.abs(a-cur)?b:a);
+ $('dimrij').innerHTML='<span>Eettafel dimmen</span>'+DS.map(v=>`<button class="dk${v===best?' aan':''}${BUSY==='d'+v?' busy':''}" data-k="d${v}">${v}%</button>`).join('');
+ $('knoppen').innerHTML=k('eet',eet?'aan':'','💡','Eettafel',eet?('aan'+(dim!=null?' · '+Math.round(dim*100)+'%':'')):'uit')+k('bios','bio'+(bios?' aan':''),'🎬','Bioscoop',bios?'actief':'starten')+k('norm',!bios?'aan':'','🛋️','Normaal',!bios?'actief':'terugzetten')}
+async function druk(id){if(BUSY)return;BUSY=id;tekenKnoppen();$('knote').textContent='';
+ try{const dv=/^d\d+$/.test(id)?parseInt(id.slice(1))/100:null;
+ if(DEMO){if(dv!=null){DEMOK.dim=dv;DEMOK.eet=true}if(id==='eet')DEMOK.eet=!DEMOK.eet;if(id==='bios')DEMOK.bios=true;if(id==='norm')DEMOK.bios=false}
+  else{if(dv!=null){await stuur('PUT','manager/devices/device/'+BED.eettafel+'/capability/dim',{value:dv});if(!cap(BED.eettafel,'onoff'))await stuur('PUT','manager/devices/device/'+BED.eettafel+'/capability/onoff',{value:true})}
+   if(id==='eet')await stuur('PUT','manager/devices/device/'+BED.eettafel+'/capability/onoff',{value:!cap(BED.eettafel,'onoff')});
+   if(id==='bios')await stuur('POST','manager/flow/flow/'+BED.bios+'/trigger');if(id==='norm')await stuur('POST','manager/flow/flow/'+BED.norm+'/trigger');
+   await new Promise(r=>setTimeout(r,900));await Promise.all([haalApparaten(),haalVars()])}}
+ catch(e){$('knote').textContent=e.message||'Mislukt'}
+ BUSY='';tekenKnoppen()}
+if(UI)setInterval(fit,3000);if(KNOP){$('bed').addEventListener('click',e=>{const b=e.target.closest('.kn,.dk');if(b)druk(b.dataset.k)});tekenKnoppen();setInterval(tekenKnoppen,5000)}
+/* ===== tablet: prijzen per uur + planning met accu-prognose ===== */
+const ACCU_KWH=10.24,LAAD_KW=5,MAX_KW=5;
+function tekenPlan(s){if(!PSER)return;if(UI){$('plan').style.display='';$('ptip').style.display=''}
+ const V=s.V,lm=V.laadMax,ol=V.ontlaad,mn=V.socMin!=null?+V.socMin:10,doelNu=V.nachtDoel!=null?+V.nachtDoel:100;
+ /* nachtdoel: flow 04 zet het om 12:00 op soc_min en om 21:00 (en 00:30) opnieuw via de ladder F = zon morgen × forecast_factor_nacht;
+    flow 13b zet het om 21:05 op 100 bij dure piek + weinig zon. Tussen 12:00 en 21:00 rekent het dashboard dus met het verwachte nachtdoel. */
+ const hNu=new Date().getHours();let doelPred=doelNu,doelUitleg='';
+ if(hNu>=12&&hNu<21&&V.zonMorgen!=null){const F=(+V.zonMorgen)*(V.ffn!=null?+V.ffn:.72);
+  doelPred=F<2?100:F<4?90:F<6?70:F<=11?50:mn;
+  const pk=s.morgen?s.morgen.piek:null;if(pk!=null&&pk>=(V.dpg!=null?+V.dpg:.6)&&F<(V.wzk!=null?+V.wzk:4))doelPred=100;
+  doelUitleg=` (nu ${doelNu}%, om 21:00 verwacht ${doelPred}%: zon morgen ${(+V.zonMorgen).toFixed(1).replace('.',',')} kWh × ${(V.ffn!=null?+V.ffn:.72).toFixed(2).replace('.',',')})`}
+ const doel=doelPred,doelOp=h=>h>=21?doelPred:doelNu;
+ const verb=Math.max(.3,Math.min(MAX_KW,VERB||.6));let soc=(s.soc1+s.soc2)/2;
+ const stap=i=>LAAD_KW/ACCU_KWH*100*(i?1:.5),ont=i=>verb/ACCU_KWH*100*(i?1:.5);
+ /* flow 02 laadt pas als er de komende 7 uur geen uur > 2 ct goedkoper komt */
+ const geenGoedkoper=i=>{const nx=PSER.slice(i+1,i+8).map(x=>x.v);return !nx.length||Math.min(...nx)>=PSER[i].v-.02};
+ let mid=PSER.findIndex((x,i)=>i>0&&x.h===0);if(mid<0)mid=PSER.length;
+ const pl=[];for(let i=0;i<mid;i++){const x=PSER[i];let a='';const dh=doelOp(x.h);
+  if(lm!=null&&x.v<=lm&&dh>mn&&soc<dh-.5&&geenGoedkoper(i)){a='laden';soc=Math.min(dh,soc+stap(i))}
+  else if(ol!=null&&x.v>=ol&&soc>mn+.5){a='ontladen';soc=Math.max(mn,soc-ont(i))}pl.push({...x,a,soc})}
+ /* na middernacht: grenzen zoals flow 02/04 ze om 00:05 opnieuw berekenen */
+ let N=null;if(mid<PSER.length&&s.morgen){const rt=+V.rt||.8,dal=s.morgen.dal,piek=s.morgen.piek,spread=piek-dal,smin=dal*(1/rt-1)+.05,opg=dal/rt+.05;
+  N={dal,piek,spread,smin,lm:spread>=smin?dal+(spread-smin)/2:null,ol1:Math.max(opg,.85*piek),ol2:opg};
+  const nodig=Math.max(0,Math.ceil((doel-.5-soc)/stap(1)));
+  const kand=[];for(let i=mid;i<PSER.length;i++){const x=PSER[i];if(x.h<7&&N.lm!=null&&x.v<=N.lm)kand.push(i)}
+  const laadSet=new Set(kand.sort((a,b)=>PSER[a].v-PSER[b].v).slice(0,nodig));
+  for(let i=mid;i<PSER.length;i++){const x=PSER[i];let a='';const olx=x.h<14?N.ol1:N.ol2;
+   if(laadSet.has(i)&&soc<doel-.5){a='laden';soc=Math.min(doel,soc+stap(i))}
+   else if(x.v>=olx&&soc>mn+.5){a='ontladen';soc=Math.max(mn,soc-ont(i))}pl.push({...x,a,soc,n:1})}}
+ else for(let i=mid;i<PSER.length;i++){const x=PSER[i];let a='';
+  if(lm!=null&&x.v<=lm&&soc<doel-.5){a='laden';soc=Math.min(doel,soc+stap(i))}
+  else if(ol!=null&&x.v>=ol&&soc>mn+.5){a='ontladen';soc=Math.max(mn,soc-ont(i))}pl.push({...x,a,soc})}
+ /* prijsgrafiek (tv en tablet): kleuren = verwachte accu-actie, roze lijn = verwachte accustand */
+ {const bs=$('bars');if(bs&&bs.children.length>=pl.length){[...bs.querySelectorAll('.thr,.socl,.socp,.pc')].forEach(e=>e.remove());
+  pl.forEach((x,i)=>{const b=bs.children[i];b.classList.remove('lo','hi');if(x.a)b.classList.add(x.a==='laden'?'lo':'hi');
+   if(b.offsetHeight>=24)b.insertAdjacentHTML('beforeend',`<span class="pc">${Math.round(x.v*100)}</span>`)});
+  const n=pl.length,p0=(s.soc1+s.soc2)/2,y=v=>(24+(100-v)*.76).toFixed(1);
+  const pts=[[0,y(p0)]].concat(pl.map((x,i)=>[i+1,y(x.soc)]));
+  bs.insertAdjacentHTML('beforeend',`<svg class="socl" viewBox="0 0 ${n} 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible"><path d="M0 ${y(mn)}H${n}" stroke="var(--bat)" stroke-width="1.5" stroke-dasharray="3 5" opacity=".6" vector-effect="non-scaling-stroke" fill="none"/><polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--bat)" stroke-width="3.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`);
+  {const lab=[];pl.forEach((x,i)=>{const nx=pl[i+1];if(x.a&&(!nx||nx.a!==x.a))lab.push([i+1,x.soc])});lab.push([n,pl[n-1].soc]);
+   const uniq=[];lab.forEach(l=>{const k=uniq.length-1;if(k>=0&&Math.abs(uniq[k][0]-l[0])<3)uniq[k]=l;else uniq.push(l)});
+   bs.insertAdjacentHTML('beforeend',uniq.map(([i,v])=>`<div class="socp" style="left:${Math.min(96,Math.max(4,i/n*100)).toFixed(1)}%;top:${y(v)}%">${Math.round(v)}%</div>`).join(''))}
+  const last=pl[pl.length-1];$('pnote').textContent='Prijs in cent per uur · groen = accu laadt, rood = accu ontlaadt (prognose) · roze lijn = accustand '+Math.round(p0)+'% → '+Math.round(last.soc)+'%'+(pl.some(x=>x.f)?' · lichte balken = verwachte prijs':'')}}
+ if(!UI)return;
+ /* tabel */
+ $('ptab').innerHTML=pl.map((x,i)=>`<div class="${x.a==='laden'?'lo':x.a==='ontladen'?'hi':''}${x.f?' fc':''}"><span>${i?String(x.h).padStart(2,'0')+':00':'nu'}</span><b>${esc(eur(x.v))}</b></div>`).join('');
+ /* grafiek */
+ const W=600,H=250,n=pl.length,bw=W/n,top=14,sh=95,pb=H-26,pmax=Math.max(...pl.map(x=>x.v),ol||0)*1.05,pmin=Math.min(0,...pl.map(x=>x.v));
+ const py=v=>pb-(v-pmin)/(pmax-pmin)*(pb-top-sh-10),sy=v=>top+sh-(v/100)*sh;
+ let g=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">`;
+ g+=[0,50,100].map(v=>`<path d="M0 ${sy(v).toFixed(1)}H${W}" stroke="var(--line)" stroke-width="1"/><text x="2" y="${(sy(v)-2).toFixed(1)}" font-size="15" fill="var(--mute)">${v}%</text>`).join('');
+ pl.forEach((x,i)=>{const c=x.a==='laden'?'var(--ok)':x.a==='ontladen'?'var(--warn)':'#6d665f';const y=py(x.v);
+  g+=`<rect x="${(i*bw+1).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${(pb-y).toFixed(1)}" rx="2" fill="${c}" opacity="${x.f?.5:1}"/>`;
+  if(i===0||x.h%3===0)g+=`<text x="${(i*bw+bw/2).toFixed(1)}" y="${H-6}" font-size="16" text-anchor="middle" fill="var(--mute)">${i?String(x.h).padStart(2,'0'):'nu'}</text>`;
+  if(x.h===0&&i>0)g+=`<path d="M${(i*bw).toFixed(1)} ${top}V${pb}" stroke="var(--mute)" stroke-dasharray="3 4"/>`});
+ const pts=[[0,sy((s.soc1+s.soc2)/2)]].concat(pl.map((x,i)=>[(i+1)*bw,sy(x.soc)]));
+ g+=`<path d="M${pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L')}" fill="none" stroke="var(--bat)" stroke-width="3" stroke-linejoin="round"/>`;
+ g+=`<path d="M0 ${sy(mn).toFixed(1)}H${W}" stroke="var(--bat)" stroke-dasharray="2 4" opacity=".7"/>`;
+ $('plansvg').innerHTML='';
+ /* tekst: blokken laden/ontladen */
+ const blok=[];pl.forEach((x,i)=>{if(!x.a)return;const b=blok[blok.length-1];if(b&&b.a===x.a&&b.i===i-1){b.i=i;b.t=x;b.soc=x.soc}else blok.push({a:x.a,i,f:x,t:x,soc:x.soc})});
+ const hh=h=>String(h%24).padStart(2,'0')+':00';
+ $('plantxt').innerHTML=(blok.length?blok.slice(0,5).map(b=>`<b style="color:${b.a==='laden'?'var(--ok)':'var(--warn)'}">${b.a}</b> ${hh(b.f.h)}–${hh(b.t.h+1)} → ${Math.round(b.soc)}%`).join(' · '):'Geen laad- of ontlaadmomenten verwacht met de huidige grenzen.')+
+  `<div class="pl"><span>roze lijn = verwachte accustand (gem. M1+M2)</span><span>vandaag: laden ≤ <b>${esc(eur(lm))}</b>, ontladen ≥ <b>${esc(eur(ol))}</b></span>`+
+  (N?`<span>na 00:05: dal <b>${esc(eur(N.dal))}</b>, piek <b>${esc(eur(N.piek))}</b>, spread ${esc(eur(N.spread))} ${N.lm!=null?`→ laden ≤ <b>${esc(eur(N.lm))}</b>`:'<b>te klein, niet laden</b>'}, ontladen ≥ <b>${esc(eur(N.ol1))}</b> tot 14:00</span>`:'')+
+  `<span>nachtdoel <b>${doel}%</b>${esc(doelUitleg)}, ondergrens <b>${mn}%</b></span></div>`+
+  `<div class="note" style="margin-top:4px;font-size:14px">Prognose: ${ACCU_KWH} kWh accu, laden ${LAAD_KW} kW (beide accu's) in de goedkoopste nachturen, ontladen met je gemiddelde verbruik van vandaag (${verb.toFixed(1).replace('.',',')} kW). Vóór 21:00 rekent hij met het nachtdoel dat flow 04 om 21:00 gaat zetten; na middernacht met de grenzen die flow 02 om 00:05 opnieuw zet (spread-eis). Laden alleen als er de komende 7 uur geen goedkoper uur komt, zoals flow 02. Zon is niet meegerekend.</div>`}
+if(UI)$('pcard').addEventListener('click',()=>$('pcard').classList.toggle('tabel'));
+start();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!DEMO){tik();haalVars().then(()=>haalDag()).catch(()=>{})}});
+
+}
+</script>
+</body>
+</html>
