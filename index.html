@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="Energiedashboard voor thuis: huis met zonnepanelen, accu, net en grootverbruikers, stroomprijzen, weer en afval, live uit Homey.">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
-<!-- Energiedashboard tv keuken, v36 19-12-2026 (thermostaat woonkamer bedienen op telefoon/tablet; sleutel heeft dan 'apparaten bedienen' nodig. v35: kamertemperaturen in het huis, scooter/boiler-status, fasen, accu-opbrengst, maandkosten, regen 2 uur, komende dagen). Optioneel &fasemax=25 (A per fase), &scooterkwh=2.3. Gebruik: tv.html?homey=http://<ip-homey>&key=<API-sleutel alleen lezen>. Optioneel &rand=4 (procent rand tegen overscan van de tv), &zoom=0.9, &lat=..&lon=.., &weer=uit, &anim=uit (geen bewegend weer), &tel=1 (telefoon: smal, een kolom; extern via ?homey=https://<homeyId>.connect.athom.com), &knoppen=1 (bedieningsknoppen, tablet; sleutel heeft dan ook 'apparaten bedienen' en 'flows starten' nodig), &lucht=helder|bewolkt|regen|sneeuw|onweer|mist|nacht|schemer (test). Zonder sleutel: voorbeelddata. -->
+<!-- Energiedashboard tv keuken, v37 19-12-2026 (knoppen Eettafel/Bioscoop/Normaal ook op telefoon. v36: thermostaat woonkamer bedienen op telefoon/tablet; sleutel heeft dan 'apparaten bedienen' nodig. v35: kamertemperaturen in het huis, scooter/boiler-status, fasen, accu-opbrengst, maandkosten, regen 2 uur, komende dagen). Optioneel &fasemax=25 (A per fase), &scooterkwh=2.3. Gebruik: tv.html?homey=http://<ip-homey>&key=<API-sleutel alleen lezen>. Optioneel &rand=4 (procent rand tegen overscan van de tv), &zoom=0.9, &lat=..&lon=.., &weer=uit, &anim=uit (geen bewegend weer), &tel=1 (telefoon: smal, een kolom; extern via ?homey=https://<homeyId>.connect.athom.com), &knoppen=1 (bedieningsknoppen, tablet; sleutel heeft dan ook 'apparaten bedienen' en 'flows starten' nodig), &lucht=helder|bewolkt|regen|sneeuw|onweer|mist|nacht|schemer (test). Zonder sleutel: voorbeelddata. -->
 <style>
 /* VOICE work: een huisdashboard dat je vanaf de bank leest, rustig en exact
    IDEA een doorsnede van een Limburgs bakstenen huis, als bouwtekening met de stroomkabels zichtbaar
@@ -803,7 +803,7 @@ tekenThermo();
 /* ===== klok, status en lus ===== */
 function klok(){const n=new Date();$('klok').textContent=n.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});$('datum').textContent=n.toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'});
  const oud=last&&Date.now()-last>60000;$('stat').className='stat'+(fout||oud?' bad':'');
- $('stat').textContent=DEMO?'Voorbeelddata: voeg ?homey=…&key=… toe aan het adres':fout?`Geen verbinding met Homey${last?' sinds '+hhmm(last):''} (${fout})`:last?'Live uit Homey · '+hhmm(last)+' · v36'+(RAND?' · rand '+RAND:'')+(ZOOM!==1?' · zoom '+ZOOM:''):'Verbinden met Homey…'}
+ $('stat').textContent=DEMO?'Voorbeelddata: voeg ?homey=…&key=… toe aan het adres':fout?`Geen verbinding met Homey${last?' sinds '+hhmm(last):''} (${fout})`:last?'Live uit Homey · '+hhmm(last)+' · v37'+(RAND?' · rand '+RAND:'')+(ZOOM!==1?' · zoom '+ZOOM:''):'Verbinden met Homey…'}
 async function tik(){if(document.hidden)return;try{await haalApparaten();render(snap())}catch(e){fout=e.message||'fout';document.body.classList.add('stale')}if(!fout)document.body.classList.remove('stale');klok()}
 async function start(){klok();setInterval(klok,15000);
  if(DEMO){AFVAL=DEMOAFVAL;tekenAfval();render(JSON.parse(JSON.stringify(DEMODATA)));WX=Q.get('weer')==='uit'?null:DEMOWX;tekenWeer();tekenLucht();setInterval(tekenLucht,60000);return}
@@ -950,7 +950,7 @@ const BED={eettafel:'a553c2ed-df4c-4c25-b430-a26592061ad6',bios:'0167928b-90e1-4
 let DEMOK={eet:true,dim:.1,bios:false},BUSY='';
 async function stuur(method,p,body){const r=await fetch(BASE+'/api/'+p,{method,headers:{Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  if(r.status===401||r.status===403)throw new Error('Geen rechten. Geef deze API-sleutel ook "Apparaten bedienen" en "Flows starten".');if(!r.ok)throw new Error('HTTP '+r.status)}
-function tekenKnoppen(){if(!KNOP)return;$('bed').style.display='';
+function tekenKnoppen(){if(!UI)return;$('bed').style.display='';
  const eet=DEMO?DEMOK.eet:cap(BED.eettafel,'onoff'),dim=DEMO?DEMOK.dim:cap(BED.eettafel,'dim'),bios=DEMO?DEMOK.bios:vv('bioscoopmodus actief')===true;
  const k=(id,cls,ic,t,sub)=>`<button class="kn ${cls}${BUSY===id?' busy':''}" data-k="${id}"><i>${ic}</i>${esc(t)}<small>${esc(sub)}</small></button>`;
  const DS=[10,25,50,75,100],cur=eet&&dim!=null?Math.round(dim*100):-1,best=cur<0?-1:DS.reduce((a,b)=>Math.abs(b-cur)<Math.abs(a-cur)?b:a);
@@ -965,7 +965,7 @@ async function druk(id){if(BUSY)return;BUSY=id;tekenKnoppen();$('knote').textCon
    await new Promise(r=>setTimeout(r,900));await Promise.all([haalApparaten(),haalVars()])}}
  catch(e){$('knote').textContent=e.message||'Mislukt'}
  BUSY='';tekenKnoppen()}
-if(UI)setInterval(fit,3000);if(KNOP){$('bed').addEventListener('click',e=>{const b=e.target.closest('.kn,.dk');if(b)druk(b.dataset.k)});tekenKnoppen();setInterval(tekenKnoppen,5000)}
+if(UI)setInterval(fit,3000);if(UI){$('bed').addEventListener('click',e=>{const b=e.target.closest('.kn,.dk');if(b)druk(b.dataset.k)});tekenKnoppen();setInterval(tekenKnoppen,5000)}
 /* ===== tablet: prijzen per uur + planning met accu-prognose ===== */
 const ACCU_KWH=10.24,LAAD_KW=5,MAX_KW=5;
 function tekenPlan(s){if(!PSER)return;if(UI){$('plan').style.display='';$('ptip').style.display=''}
