@@ -432,7 +432,8 @@ function tekenZon(){const el=$('zsvg');if(!el)return;if(!UI){$('lcard').style.di
 let AFVAL=null;
 const AFV={PMD:['PMD','#f08a24'],GFT:['GFT','#4caf50'],PAPIER:['Papier','#3d7fd6'],REST:['Restafval','#8a929c'],KERSTBOOM:['Kerstboom','#2e8b57'],SNOEI:['Snoeiafval','#a0773f'],GROF:['Grof afval','#b08968'],GLAS:['Glas','#26a69a'],TEXTIEL:['Textiel','#ab47bc'],PLASTIC:['Plastic','#f08a24'],KCA:['Chemisch afval','#e53935']};
 async function haalAfval(){if(Q.get('afval')==='uit')return;
- try{AFVAL=await api('app/com.trashchecker/trashcollectiondays')}catch(e){const v=vv('dashboard_afval');if(v){try{AFVAL=JSON.parse(v)}catch(e2){}}}
+ try{AFVAL=await api('app/com.trashchecker/trashcollectiondays')}catch(e){AFVAL=null}
+ if(!Array.isArray(AFVAL)||!AFVAL.length){const v=vv('dashboard_afval');if(v){try{AFVAL=JSON.parse(v)}catch(e2){}}}
  tekenAfval()}
 function tekenAfval(){const el=$('afval');if(!el||!Array.isArray(AFVAL)){if(el)el.style.display='none';return}
  const n=new Date(),vd=new Date(n.getFullYear(),n.getMonth(),n.getDate());let items=[];
