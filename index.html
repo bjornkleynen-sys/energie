@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="Energiedashboard voor thuis: huis met zonnepanelen, accu, net en grootverbruikers, stroomprijzen, weer en afval, live uit Homey.">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
-<!-- Energiedashboard tv keuken, v35 19-12-2026 (kamertemperaturen in het huis, scooter/boiler-status, fasen, accu-opbrengst, maandkosten, regen 2 uur, komende dagen). Optioneel &fasemax=25 (A per fase), &scooterkwh=2.3. Gebruik: tv.html?homey=http://<ip-homey>&key=<API-sleutel alleen lezen>. Optioneel &rand=4 (procent rand tegen overscan van de tv), &zoom=0.9, &lat=..&lon=.., &weer=uit, &anim=uit (geen bewegend weer), &tel=1 (telefoon: smal, een kolom; extern via ?homey=https://<homeyId>.connect.athom.com), &knoppen=1 (bedieningsknoppen, tablet; sleutel heeft dan ook 'apparaten bedienen' en 'flows starten' nodig), &lucht=helder|bewolkt|regen|sneeuw|onweer|mist|nacht|schemer (test). Zonder sleutel: voorbeelddata. -->
+<!-- Energiedashboard tv keuken, v36 19-12-2026 (thermostaat woonkamer bedienen op telefoon/tablet; sleutel heeft dan 'apparaten bedienen' nodig. v35: kamertemperaturen in het huis, scooter/boiler-status, fasen, accu-opbrengst, maandkosten, regen 2 uur, komende dagen). Optioneel &fasemax=25 (A per fase), &scooterkwh=2.3. Gebruik: tv.html?homey=http://<ip-homey>&key=<API-sleutel alleen lezen>. Optioneel &rand=4 (procent rand tegen overscan van de tv), &zoom=0.9, &lat=..&lon=.., &weer=uit, &anim=uit (geen bewegend weer), &tel=1 (telefoon: smal, een kolom; extern via ?homey=https://<homeyId>.connect.athom.com), &knoppen=1 (bedieningsknoppen, tablet; sleutel heeft dan ook 'apparaten bedienen' en 'flows starten' nodig), &lucht=helder|bewolkt|regen|sneeuw|onweer|mist|nacht|schemer (test). Zonder sleutel: voorbeelddata. -->
 <style>
 /* VOICE work: een huisdashboard dat je vanaf de bank leest, rustig en exact
    IDEA een doorsnede van een Limburgs bakstenen huis, als bouwtekening met de stroomkabels zichtbaar
@@ -285,6 +285,15 @@ html.tel .rain{order:4}
 #dagen .d{color:var(--mute);font-size:15px}#dagen .i{font-size:24px;line-height:1.05}#dagen .t{font-size:18px}#dagen .t span{color:var(--mute)}#dagen .r{font-size:13px;color:var(--mute)}#dagen .r.nat{color:#7fb0ff}
 html.tv #zcard.grow{min-height:150px}
 #temps{display:none!important}
+
+/* v36: thermostaat */
+#thermo{display:none;grid-template-columns:1fr auto auto auto;gap:10px;align-items:center;margin-top:10px;padding:8px 10px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
+#thermo .tl{font-size:15px;color:var(--mute);line-height:1.25}#thermo .tl b{color:var(--ink)}
+#thermo .tv{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;min-width:96px;text-align:center}
+#thermo .tv.pend{color:#f5b83d}
+#thermo button{width:56px;height:56px;border-radius:50%;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:700 30px "Hanken Grotesk",system-ui,sans-serif;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#thermo button:active{transform:scale(.94)}
+#thermo .tn{grid-column:1/-1;font-size:13px;color:var(--warn)}
 </style>
 </head>
 <body>
@@ -374,7 +383,7 @@ if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWork
   </div>
   <div class="col">
     <section class="card"><h2>Vandaag</h2><div id="dag"></div><div class="note" id="dnote" style="margin-top:6px"></div></section>
-    <section class="card"><h2 id="ach">Airco en temperatuur</h2><div id="ac"></div><div class="status" id="temps"></div><div id="dagen" style="display:none"></div></section>
+    <section class="card"><h2 id="ach">Airco en temperatuur</h2><div id="ac"></div><div id="thermo"></div><div class="status" id="temps"></div><div id="dagen" style="display:none"></div></section>
     <section class="card" id="zcard"><div class="row" style="align-items:baseline"><h2 style="margin:0">Zon</h2><div id="zsub" style="font-size:17px;color:var(--mute)"></div></div><div id="zsvg" style="margin-top:4px"></div><div class="note" id="znote" style="font-size:14px"></div></section>
     <section class="card" id="bed" style="display:none"><h2>Bediening</h2><div class="knoppen" id="knoppen"></div><div class="dimrij" id="dimrij"></div><div class="note" id="knote" style="margin-top:6px"></div></section>
     <section class="card grow" id="lcard"><h2>Lichten <span id="ln" style="color:var(--ink)"></span></h2><div id="licht"></div></section>
@@ -401,7 +410,7 @@ const DEMO=Q.has('demo')||!BASE||!KEY;
 const ID={sol:'96fc93e7-656c-4044-9461-ecf59c4b34af',p1:'786b7712-5d1f-4565-b5f9-1b4050b2e60a',zon:'7f644db1-b7a7-46ac-b802-c0187278328a',m1:'d07a5bbe-9871-4e7b-b702-aec2ca301990',m2:'6b29455f-2cdf-4e39-aa2e-f66b5afbf278',
  boiler:'b30db971-6af9-40c7-b756-46c21b1464ea',boilerK:'e78cb7fc-afde-4e73-9109-276622a6b4a5',airco:'da0f06cf-97d9-433a-98fc-5655d8e90f64',scooter:'8540a44b-4a2e-4dc7-89c7-6d1a287648fa',
  was:'5dbe8eea-0a6e-42e9-976e-8d6198411184',prijs15:'b171fe43-2cbc-467e-848e-faae33a39382',prijsU:'4d793e35',
- tWoon:'3213d6dd-d756-4892-b7b1-de86840764f1',tSlaap:'e697ec4c-ab62-4869-a1fb-fe64428df17b',tAanbouw:'99d30938-e0ec-4d0a-8ca2-3256da1190a6'};
+ thermo:'a4e746a3-b040-486e-b796-2c1df27fe8de',tWoon:'3213d6dd-d756-4892-b7b1-de86840764f1',tSlaap:'e697ec4c-ab62-4869-a1fb-fe64428df17b',tAanbouw:'99d30938-e0ec-4d0a-8ca2-3256da1190a6'};
 const DAG={imp:[ID.p1,'meter_power.consumed'],exp:[ID.p1,'meter_power.returned'],zon:[ID.zon,'meter_power'],m1in:[ID.m1,'meter_power.imported'],m1uit:[ID.m1,'meter_power.exported'],m2in:[ID.m2,'meter_power.imported'],m2uit:[ID.m2,'meter_power.exported']};
 
 const eur=v=>v==null||!isFinite(v)?'–':'€'+v.toFixed(3).replace('.',',');
@@ -782,6 +791,7 @@ function render(s){
  /* airco en temperaturen */
  const a=s.ac,MODE={heat:'verwarmen',cool:'koelen',auto:'automatisch',dry:'ontvochtigen',fan:'ventileren',off:'uit'};
  $('ac').innerHTML=`<div class="row"><div class="big">${esc(C(s.bg!=null?s.bg:a.t))} <small>begane grond</small></div><div class="note">${a.on?`airco ${esc(C(a.t))} · ${esc(MODE[a.mode]||a.mode||'')} naar ${esc(C(a.doel))}<br>${a.comp?'compressor draait':'compressor rust'} · ${esc(W(s.airco))}`:`airco ${esc(C(a.t))} · staat uit`}</div></div>`;
+tekenThermo();
  $('temps').innerHTML=s.temp.filter(t=>t[1]!=null).map(t=>`<span class="pill">${esc(t[0])} <b>${esc(C(t[1]))}</b></span>`).join('');
  /* lichten */
  const per={};s.lichten.forEach(l=>{(per[l.z]=per[l.z]||[]).push(l.n)});
@@ -793,7 +803,7 @@ function render(s){
 /* ===== klok, status en lus ===== */
 function klok(){const n=new Date();$('klok').textContent=n.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});$('datum').textContent=n.toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'});
  const oud=last&&Date.now()-last>60000;$('stat').className='stat'+(fout||oud?' bad':'');
- $('stat').textContent=DEMO?'Voorbeelddata: voeg ?homey=…&key=… toe aan het adres':fout?`Geen verbinding met Homey${last?' sinds '+hhmm(last):''} (${fout})`:last?'Live uit Homey · '+hhmm(last)+' · v35'+(RAND?' · rand '+RAND:'')+(ZOOM!==1?' · zoom '+ZOOM:''):'Verbinden met Homey…'}
+ $('stat').textContent=DEMO?'Voorbeelddata: voeg ?homey=…&key=… toe aan het adres':fout?`Geen verbinding met Homey${last?' sinds '+hhmm(last):''} (${fout})`:last?'Live uit Homey · '+hhmm(last)+' · v36'+(RAND?' · rand '+RAND:'')+(ZOOM!==1?' · zoom '+ZOOM:''):'Verbinden met Homey…'}
 async function tik(){if(document.hidden)return;try{await haalApparaten();render(snap())}catch(e){fout=e.message||'fout';document.body.classList.add('stale')}if(!fout)document.body.classList.remove('stale');klok()}
 async function start(){klok();setInterval(klok,15000);
  if(DEMO){AFVAL=DEMOAFVAL;tekenAfval();render(JSON.parse(JSON.stringify(DEMODATA)));WX=Q.get('weer')==='uit'?null:DEMOWX;tekenWeer();tekenLucht();setInterval(tekenLucht,60000);return}
@@ -918,6 +928,22 @@ function updLamps(){const el=$('lamps');if(!el)return;const aan=LF!=='dag';el.st
  const old=el.querySelectorAll('.sp');old.forEach(x=>x.remove());
  if(aan&&LITBG){let sp='';try{JSON.parse(el.dataset.spill||'[]').forEach(([x,y])=>{sp+=`<ellipse class="sp" cx="${x}" cy="${y}" rx="60" ry="22" fill="url(#spill)"/>`})}catch(e){}el.insertAdjacentHTML('beforeend',sp)}}
 
+
+/* ===== thermostaat woonkamer (telefoon en tablet) ===== */
+const TH={pend:null,tm:null,fout:'',demo:20,stuurt:false};
+function tekenThermo(){const el=$('thermo');if(!el)return;if(!(KNOP||TEL)){el.style.display='none';return}
+ const doel=DEMO?TH.demo:cap(ID.thermo,'target_temperature');if(doel==null&&!DEMO){el.style.display='none';return}
+ const v=TH.pend!=null?TH.pend:doel,mode=DEMO?'heat':cap(ID.thermo,'thermostat_mode'),M={heat:'verwarmen',cool:'koelen',auto:'automatisch',off:'uit'};
+ el.style.display='grid';
+ el.innerHTML=`<div class="tl">Thermostaat<br><b>${esc(M[mode]||mode||'')}</b>${TH.pend!=null?'<br>wordt ingesteld…':''}</div><button type="button" data-t="-" aria-label="Lager">−</button><div class="tv${TH.pend!=null?' pend':''}">${(Math.round(v*10)/10).toFixed(1).replace('.',',')}°</div><button type="button" data-t="+" aria-label="Hoger">+</button>${TH.fout?`<div class="tn">${esc(TH.fout)}</div>`:''}`}
+async function stuurThermo(){const v=TH.pend;if(v==null)return;TH.stuurt=true;
+ try{if(DEMO)TH.demo=v;else{await stuur('PUT','manager/devices/device/'+ID.thermo+'/capability/target_temperature',{value:v});const d=DEV[ID.thermo];if(d&&d.capabilitiesObj&&d.capabilitiesObj.target_temperature)d.capabilitiesObj.target_temperature.value=v}TH.fout=''}
+ catch(e){TH.fout=e.message||'Mislukt'}
+ if(TH.pend===v)TH.pend=null;TH.stuurt=false;tekenThermo()}
+document.addEventListener('click',e=>{const b=e.target.closest('#thermo button');if(!b)return;
+ const cur=TH.pend!=null?TH.pend:(DEMO?TH.demo:cap(ID.thermo,'target_temperature'));if(cur==null)return;
+ const nv=Math.max(12,Math.min(30,Math.round((cur+(b.dataset.t==='+'?.5:-.5))*2)/2));TH.pend=nv;TH.fout='';tekenThermo();
+ clearTimeout(TH.tm);TH.tm=setTimeout(stuurThermo,1200)});
 /* ===== bediening (tablet): &knoppen=1 ===== */
 const KNOP=(Q.get('knoppen')||kept('knoppen'))==='1',UI=KNOP||TEL;if(!UI)document.documentElement.classList.add('tv');if(Q.get('knoppen'))keep('knoppen',Q.get('knoppen'));
 const BED={eettafel:'a553c2ed-df4c-4c25-b430-a26592061ad6',bios:'0167928b-90e1-4db4-867f-0990361be09b',norm:'c951dd38-47d7-42d9-8976-f11f34c98bec'};
