@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="Energiedashboard voor thuis: huis met zonnepanelen, accu, net en grootverbruikers, stroomprijzen, weer en afval, live uit Homey.">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
-<!-- Energiedashboard tv keuken, v33 08-12-2026. Gebruik: tv.html?homey=http://<ip-homey>&key=<API-sleutel alleen lezen>. Optioneel &rand=4 (procent rand tegen overscan van de tv), &zoom=0.9, &lat=..&lon=.., &weer=uit, &anim=uit (geen bewegend weer), &tel=1 (telefoon: smal, een kolom; extern via ?homey=https://<homeyId>.connect.athom.com), &knoppen=1 (bedieningsknoppen, tablet; sleutel heeft dan ook 'apparaten bedienen' en 'flows starten' nodig), &lucht=helder|bewolkt|regen|sneeuw|onweer|mist|nacht|schemer (test). Zonder sleutel: voorbeelddata. -->
+<!-- Energiedashboard tv keuken, v34 19-12-2026 (gelikter huis: glazen kaartjes, gloeiende stroomlijnen, raamgloed, bomen). Gebruik: tv.html?homey=http://<ip-homey>&key=<API-sleutel alleen lezen>. Optioneel &rand=4 (procent rand tegen overscan van de tv), &zoom=0.9, &lat=..&lon=.., &weer=uit, &anim=uit (geen bewegend weer), &tel=1 (telefoon: smal, een kolom; extern via ?homey=https://<homeyId>.connect.athom.com), &knoppen=1 (bedieningsknoppen, tablet; sleutel heeft dan ook 'apparaten bedienen' en 'flows starten' nodig), &lucht=helder|bewolkt|regen|sneeuw|onweer|mist|nacht|schemer (test). Zonder sleutel: voorbeelddata. -->
 <style>
 /* VOICE work: een huisdashboard dat je vanaf de bank leest, rustig en exact
    IDEA een doorsnede van een Limburgs bakstenen huis, als bouwtekening met de stroomkabels zichtbaar
@@ -237,6 +237,27 @@ html.tel .big{font-size:38px}
 html.tel .kv{font-size:17px}
 html.tel .ptab{grid-template-columns:repeat(2,minmax(0,1fr))}
 html.tel .bar .pc{font-size:10px}
+
+/* v34: gelikter huis */
+.vign{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse 80% 70% at 50% 52%,rgba(0,0,0,0) 55%,rgba(4,7,14,.5) 100%)}
+.chip{text-align:left;padding:7px 13px 7px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:linear-gradient(155deg,rgba(46,56,76,.78),rgba(14,18,28,.84));box-shadow:0 10px 26px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.13);-webkit-backdrop-filter:blur(9px) saturate(1.3);backdrop-filter:blur(9px) saturate(1.3)}
+html.tv .chip{-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(155deg,rgba(40,49,68,.9),rgba(13,17,26,.92))}
+.chip .lb{display:block;font-style:normal;text-transform:uppercase;letter-spacing:.09em;font-size:11px;font-weight:700;color:#c3ccda;line-height:1.3}
+.chip .lb::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 8px 1px var(--c);margin-right:6px;vertical-align:1px}
+.chip.off .lb::before{background:#6b7384;box-shadow:none}
+.chip b{font-size:23px;line-height:1.15;color:var(--v,#fff);letter-spacing:-.01em}
+.chip b small{font-size:13px;font-weight:600;margin-left:3px;color:#c3ccda;letter-spacing:0}
+.chip.off b{color:#8f98a8}
+.chip i.sb{display:block;font-size:12px;color:#aeb8c8;line-height:1.3}
+.chip .socb{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.12);margin:4px 0 1px;overflow:hidden;min-width:90px}
+.chip .socb span{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#b8487a,var(--bat));box-shadow:0 0 6px var(--bat)}
+.lead{stroke:rgba(225,232,245,.38);stroke-width:1.2}
+.anc{stroke:rgba(255,255,255,.85);stroke-width:1.5}
+.ftrack{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.16}
+.fglow{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.22}
+.flow{stroke-dasharray:3 13;stroke-linejoin:round}
+#afval,.lg{border:1px solid rgba(255,255,255,.12);background:linear-gradient(155deg,rgba(40,49,68,.78),rgba(13,17,26,.84));box-shadow:0 10px 26px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.1)}
+#afval h3{text-transform:uppercase;letter-spacing:.09em;font-size:12px;font-weight:700;color:#c3ccda}
 </style>
 </head>
 <body>
@@ -275,25 +296,33 @@ if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWork
   <section class="card house" aria-label="Energiestromen in huis">
     <svg class="sky" id="sky" viewBox="0 0 820 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
     <svg class="fx" id="fx" viewBox="0 0 820 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+    <div class="vign"></div>
     <div class="scene" id="scene">
       <svg id="svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         <defs>
           <pattern id="bf" width="9" height="6" patternUnits="userSpaceOnUse" patternTransform="skewY(26.565)"><path d="M0 5.5H9M4.5 0V3" stroke="#000" stroke-opacity=".13" stroke-width=".8"/></pattern>
           <pattern id="bs" width="9" height="6" patternUnits="userSpaceOnUse" patternTransform="skewY(-26.565)"><path d="M0 5.5H9M4.5 0V3" stroke="#000" stroke-opacity=".13" stroke-width=".8"/></pattern>
           <pattern id="tl" width="7" height="5" patternUnits="userSpaceOnUse" patternTransform="skewY(26.565)"><path d="M0 4.5H7M3.5 0V4.5" stroke="#000" stroke-opacity=".16" stroke-width=".9"/></pattern>
-          <linearGradient id="pv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2d3e58"/><stop offset="1" stop-color="#121a26"/></linearGradient>
+          <linearGradient id="pv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34507a"/><stop offset=".45" stop-color="#1a2a45"/><stop offset=".55" stop-color="#22385c"/><stop offset="1" stop-color="#0b1322"/></linearGradient>
           <linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d58a"/><stop offset="1" stop-color="#c9b588"/></linearGradient>
           <linearGradient id="glB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3644"/><stop offset="1" stop-color="#1c232c"/></linearGradient>
           <linearGradient id="glE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3644"/><stop offset="1" stop-color="#1c232c"/></linearGradient>
           <linearGradient id="wsh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>
-          <linearGradient id="pvh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          <linearGradient id="pvh" x1="0" y1="0" x2="1" y2=".6"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".38" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#cfe3ff" stop-opacity=".22"/><stop offset=".62" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
           <radialGradient id="lampg"><stop offset="0" stop-color="#ffe2a0" stop-opacity=".95"/><stop offset=".25" stop-color="#ffcf70" stop-opacity=".45"/><stop offset="1" stop-color="#ffb84a" stop-opacity="0"/></radialGradient>
           <radialGradient id="spill"><stop offset="0" stop-color="#ffcf70" stop-opacity=".35"/><stop offset="1" stop-color="#ffb84a" stop-opacity="0"/></radialGradient>
+          <radialGradient id="haloG"><stop offset="0" stop-color="#ffd98a" stop-opacity=".6"/><stop offset=".35" stop-color="#ffbe55" stop-opacity=".32"/><stop offset=".7" stop-color="#ffa83a" stop-opacity=".08"/><stop offset="1" stop-color="#ffb84a" stop-opacity="0"/></radialGradient>
+          <radialGradient id="cshad"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".6" stop-color="#000" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+          <linearGradient id="lawn" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4a34"/><stop offset="1" stop-color="#263022"/></linearGradient>
+          <linearGradient id="pave2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a4e55"/><stop offset="1" stop-color="#34373d"/></linearGradient>
+          <linearGradient id="treeg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4d7343"/><stop offset="1" stop-color="#1f3420"/></linearGradient>
+          <linearGradient id="treeg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b9658"/><stop offset="1" stop-color="#2f4a2c"/></linearGradient>
+          <linearGradient id="edgeH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
           <filter id="fN" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".36 0 0 0 0  0 .40 0 0 .01  0 0 .52 0 .035  0 0 0 1 0"/></filter>
           <filter id="fS" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".72 .05 0 0 .01  0 .62 0 0 0  0 0 .66 0 .03  0 0 0 1 0"/></filter>
           <filter id="fG" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".80 .05 .05 0 0  .05 .80 .05 0 0  .05 .05 .84 0 .01  0 0 0 1 0"/></filter>
         </defs>
-        <g id="wg"><g id="world"></g><g id="snowcap" style="display:none"></g></g><g id="lite"></g><g id="lamps" style="display:none"></g><g id="flows"></g><g id="leads"></g>
+        <g id="wg"><g id="world"></g><g id="snowcap" style="display:none"></g></g><g id="lite"></g><g id="halo"></g><g id="lamps" style="display:none"></g><g id="flows"></g><g id="leads"></g>
       </svg>
       <div id="chips"></div>
     </div>
@@ -477,15 +506,24 @@ const box=(x0,y0,z0,x1,y1,z1,top,fr,sd)=>poly([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],
 const slope=(u,v,dx=0)=>[u+dx,D+o-v*(D/2+o),E-.25+v*(R-E+.25)];
 let GL='',SP=[];
 const KZ='#3d4247';
-const win=(x0,z0,x1,z1,y=D,m=1,sill=1)=>{GL+=fq(x0,z0,x1,z1,z0<3?'url(#glB)':'url(#glE)',y)+(m?Array.from({length:m},(_,i)=>{const x=x0+(x1-x0)*(i+1)/(m+1);return `<path d="${line([[x,y,z0],[x,y,z1]])}" stroke="${KZ}" stroke-width="3"/>`}).join(''):'')+fq(x0,z1-.12,x1,z1,'rgba(0,0,0,.18)',y);if(z0<3&&y>=D&&x0>=0)SP.push([(x0+x1)/2,y]);
+let HALO=[];
+const win=(x0,z0,x1,z1,y=D,m=1,sill=1)=>{HALO.push([(x0+x1)/2,y,(z0+z1)/2,Math.max(x1-x0,z1-z0),z0<3]);GL+=fq(x0,z0,x1,z1,z0<3?'url(#glB)':'url(#glE)',y)+(m?Array.from({length:m},(_,i)=>{const x=x0+(x1-x0)*(i+1)/(m+1);return `<path d="${line([[x,y,z0],[x,y,z1]])}" stroke="${KZ}" stroke-width="3"/>`}).join(''):'')+fq(x0,z1-.12,x1,z1,'rgba(0,0,0,.18)',y);if(z0<3&&y>=D&&x0>=0)SP.push([(x0+x1)/2,y]);
  return fq(x0-.1,z0-.1,x1+.1,z1+.1,KZ,y)+(sill?fq(x0-.16,z0-.2,x1+.16,z0-.08,'#d9d3c9',y)+fq(x0-.12,z1+.08,x1+.12,z1+.24,'#7c6a44',y):'')};
-const gwin=(y0,z0,y1,z1)=>{GL+=gq(y0,z0,y1,z1,z0<3?'url(#glB)':'url(#glE)');return gq(y0-.1,z0-.1,y1+.1,z1+.1,KZ)+gq(y0-.1,z0-.2,y1+.1,z0-.08,'#d9d3c9')};
+const gwin=(y0,z0,y1,z1)=>{HALO.push([Wd,(y0+y1)/2,(z0+z1)/2,Math.max(y1-y0,z1-z0),z0<3,1]);GL+=gq(y0,z0,y1,z1,z0<3?'url(#glB)':'url(#glE)');return gq(y0-.1,z0-.1,y1+.1,z1+.1,KZ)+gq(y0-.1,z0-.2,y1+.1,z0-.08,'#d9d3c9')};
 const X0=-2.3,X1=Wd+3.7,Y0=-1.6,Y1=D+3.4,T=.7;
 let g='';
-/* diorama-plaat */
+/* diorama-plaat met zachte schaduw eronder */
+{const c=P((X0+X1)/2,(Y0+Y1)/2,-T);g+=`<ellipse cx="${c[0].toFixed(1)}" cy="${(c[1]+30).toFixed(1)}" rx="${((X1-X0+Y1-Y0)*.5*.866*K*1.05).toFixed(1)}" ry="${((X1-X0+Y1-Y0)*.25*K*1.0).toFixed(1)}" fill="url(#cshad)"/>`}
+/* bomen achter de garage */
+const boom=(x,y,h,r)=>{const b=P(x,y,0),t=P(x,y,h*.55);let a=`<path d="M${b[0].toFixed(1)} ${b[1].toFixed(1)}L${t[0].toFixed(1)} ${t[1].toFixed(1)}" stroke="#3a2a1e" stroke-width="7" stroke-linecap="round"/>`;
+ const R=r*K;[[0,h*.62,1],[-.55,h*.5,.72],[.6,h*.52,.7],[.1,h*.85,.78],[-.2,h*1.02,.5]].forEach(([dx,z,f],i)=>{const q=P(x,y,z);const cx=q[0]+dx*R,cy=q[1];a+=`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(R*f).toFixed(1)}" fill="url(#treeg)"/>`});
+ [[-.25,h*.75,.42],[.2,h*.95,.32]].forEach(([dx,z,f])=>{const q=P(x,y,z);a+=`<circle cx="${(q[0]+dx*R-R*.15).toFixed(1)}" cy="${(q[1]-R*.15).toFixed(1)}" r="${(R*f).toFixed(1)}" fill="url(#treeg2)" opacity=".75"/>`});return a};
+g+=boom(X1-.6,Y0-.2,6.2,1.55)+boom(Wd+1.2,Y0-.4,7.4,1.35);
 g+=poly([[X0,Y1,0],[X1,Y1,0],[X1,Y1,-T],[X0,Y1,-T]],'var(--soil)')+poly([[X1,Y0,0],[X1,Y1,0],[X1,Y1,-T],[X1,Y0,-T]],'var(--soil2)');
-g+=poly([[X0,Y0,0],[X1,Y0,0],[X1,Y1,0],[X0,Y1,0]],'#2f3a2c');
-g+=poly([[Wd,Y0,0],[X1,Y0,0],[X1,Y1,0],[Wd,Y1,0]],'var(--pave)');
+g+=poly([[X0,Y0,0],[X1,Y0,0],[X1,Y1,0],[X0,Y1,0]],'url(#lawn)');
+g+=poly([[Wd,Y0,0],[X1,Y0,0],[X1,Y1,0],[Wd,Y1,0]],'url(#pave2)');
+/* lichte rand langs de voorkant van de plaat */
+g+=`<path d="${line([[X0,Y1,0],[X1,Y1,0],[X1,Y0,0]])}" stroke="#fff" stroke-opacity=".14" stroke-width="1.5" fill="none"/>`;
 g+=poly([[X0,D,0],[Wd,D,0],[Wd,Y1,0],[X0,Y1,0]],'var(--grav)');
 /* traptreden naar de voordeur */
 for(let i=0;i<4;i++){const y=D+.6+i*.55;g+=box(4.1,y,0,5.8,y+.55,.48-i*.12,'#55575b','#46484c','#3c3e42')}
@@ -494,6 +532,7 @@ for(let i=0;i<4;i++){const y=D+.6+i*.55;g+=box(4.1,y,0,5.8,y+.55,.48-i*.12,'#555
 /* buurhuis, half zichtbaar */
 g+=`<g opacity=".55">`+fq(X0,0,0,E,'var(--bF)')+fq(X0,0,0,.5,'var(--plin)')+(()=>{const k=GL;const r=win(-2.0,.7,-.5,2.6,D,1)+win(-2.0,3.4,-.5,4.8,D,1)+fq(-2.0,.7,-.5,2.6,'#2b3644')+fq(-2.0,3.4,-.5,4.8,'#2b3644');GL=k;return r})()
  +poly([[X0,-o,E-.25],[0,-o,E-.25],[0,D/2,R],[X0,D/2,R]],'var(--tileB)')+poly([[X0,D+o,E-.25],[0,D+o,E-.25],[0,D/2,R],[X0,D/2,R]],'var(--tile)')+`</g>`;
+HALO=[];
 /* aanbouw achter de woning, achterkant gelijk met de garage, plat dak met lichtkoepel */
 {const AB=-1.2,AH=3.0;g+=box(0,AB,0,Wd,0,AH,'#2f3237','var(--bF)','var(--bS)')+box(-.05,AB-.1,AH,Wd+.05,.05,AH+.2,'#2f3237','#25282c','#202226');
  const kx=2.6,ky=-.9,kw=1.3,kd=.7;g+=box(kx,ky,AH+.2,kx+kw,ky+kd,AH+.42,'#d9d6d0','#c9c6bf','#b8b5ae');
@@ -531,10 +570,11 @@ g+=poly([[Wd+o,D+o,E-.25],[Wd+o,D/2,R],[Wd+o,D/2,R-.28],[Wd+o,D+o,E-.53]],'#2e21
 g+=poly([[Wd+o,-o,E-.25],[Wd+o,D/2,R],[Wd+o,D/2,R-.28],[Wd+o,-o,E-.53]],'#261b18');
 g+=poly([[-.01,D+o,E-.25],[Wd+o,D+o,E-.25],[Wd+o,D+o,E-.5],[-.01,D+o,E-.5]],'#2a2d32');
 g+=box(-.05,D+o,E-.55,Wd+o+.05,D+o+.2,E-.32,'#4a4e55','#3b3f45','#33363b');
+g+=`<path d="${line([[Wd,D,.5],[Wd,D,E-.3]])}" stroke="#fff" stroke-opacity=".16" stroke-width="1.5"/><path d="${line([[Wd+o,D+o,E-.25],[Wd+o,D/2,R]])}" stroke="#ffd9c4" stroke-opacity=".22" stroke-width="1.6"/><path d="${line([[-.01,D+o,E-.25],[Wd+o,D+o,E-.25]])}" stroke="#fff" stroke-opacity=".12" stroke-width="1.2"/>`;
 g+=`<path d="${line([[-.01,D/2,R+.02],[Wd+o,D/2,R+.02]])}" stroke="#3d1d15" stroke-width="6" stroke-linecap="round"/><path d="${line([[-.01,D/2,R+.06],[Wd+o,D/2,R+.06]])}" stroke="#8a4a36" stroke-width="1.5"/>`;
 /* zonnepanelen: onderste rij 5, bovenste rij 4 (verschoven naar rechts, zoals op de foto) */
-const pan=(u0,v0,u1,v1)=>{let t=`<path d="M${[slope(u0,v0),slope(u1,v0),slope(u1,v1),slope(u0,v1)].map(ps).join('L')}Z" fill="url(#pv)" style="stroke:#8a9bb3" stroke-width="1.4"/>`;
- const L=(a,b)=>`<path d="M${ps(a)}L${ps(b)}" stroke="#3c5272" stroke-width=".8"/>`;
+const pan=(u0,v0,u1,v1)=>{let t=`<path d="M${[slope(u0,v0),slope(u1,v0),slope(u1,v1),slope(u0,v1)].map(ps).join('L')}Z" fill="url(#pv)" style="stroke:#b9c6d8" stroke-width="1.2"/>`;
+ const L=(a,b)=>`<path d="M${ps(a)}L${ps(b)}" stroke="#4a6a96" stroke-opacity=".7" stroke-width=".7"/>`;
  for(let k=1;k<6;k++){const u=u0+(u1-u0)*k/6;t+=L(slope(u,v0),slope(u,v1))}
  for(let k=1;k<4;k++){const v=v0+(v1-v0)*k/4;t+=L(slope(u0,v),slope(u1,v))}
  return t+`<path d="M${[slope(u0,v0),slope(u1,v0),slope(u1,v1),slope(u0,v1)].map(ps).join('L')}Z" fill="url(#pvh)"/>`};
@@ -576,6 +616,7 @@ g+=box(Wd+.35,Y1-.7,0,Wd+.45,Y1-.6,.9,'#2a2d31','#2a2d31','#222')+box(Wd+.2,Y1-.
 g+=box(X1-.9,Y1-.9,0,X1-.3,Y1-.4,1.0,'#3b443e','#323a35','#2b322d');
 $('world').innerHTML=g;
 $('lite').innerHTML=GL;
+const HALOS=HALO.map(([a,b,z,sz,bg,zij])=>{const q=zij?P(a,b,z):P(a,b+.05,z);return {x:q[0],y:q[1],r:Math.max(55,sz*K*1.5),bg}});
 {const lamp=(p,r)=>{const q=P(...p);return `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${r}" fill="url(#lampg)"/>`};
  $('lamps').innerHTML=lamp([4.31,D,2.15],34)+lamp([3.75,D+2.95,1.9],46)+`<ellipse cx="${P(3.75,D+2.95,0)[0].toFixed(1)}" cy="${P(3.75,D+2.95,0)[1].toFixed(1)}" rx="70" ry="30" fill="url(#spill)"/>`;
  $('lamps').dataset.spill=JSON.stringify(SP.map(([x,y])=>{const q=P(x,y+1.0,0);return [q[0].toFixed(1),q[1].toFixed(1)]}));
@@ -596,9 +637,9 @@ const N=[
  {k:'rest',n:'Huis overig',c:'var(--load)',a:[2.2,D+.3,1.6],route:[H,[2.2,D,.3],[2.2,D+.3,1.6]],off:[-150,20]},
  {k:'airco',n:'Airco',c:'var(--load)',a:[Wd+.85,2.85,GH+.7],route:[H,[Wd,D,.3],[Wd,D-2.35,.3],[Wd,D-2.35,GH+.85],[Wd,3.75,GH+.85]],off:[70,-130]},
  {k:'boilerK',n:'Boiler keuken',c:'var(--load)',a:[Wd,D-.4,1.0],route:[H,[Wd,D,.42],[Wd,D-.4,.42],[Wd,D-.4,1.0]],off:[-75,105]},
- {k:'m1',n:'Accu M1',c:'var(--bat)',a:[G0+.67,gy,.7],route:[H,[4.0,D+.12,.05],[G0+.67,D+.12,.05],[G0+.67,gy,.05],[G0+.67,gy,.7]],off:[285,-215]},
- {k:'m2',n:'Accu M2',c:'var(--bat)',a:[G0+1.22,gy,.7],route:[H,[4.0,D+.32,.05],[G0+1.22,D+.32,.05],[G0+1.22,gy,.05],[G0+1.22,gy,.7]],off:[262,-140]},
- {k:'was',n:'Was + droger',c:'var(--load)',a:[G0+1.9,gy,.6],route:[H,[4.0,D+.52,.05],[G0+1.9,D+.52,.05],[G0+1.9,gy,.05],[G0+1.9,gy,.6]],off:[215,-60]},
+ {k:'m1',n:'Accu M1',c:'var(--bat)',a:[G0+.67,gy,.7],route:[H,[4.0,D+.12,.05],[G0+.67,D+.12,.05],[G0+.67,gy,.05],[G0+.67,gy,.7]],off:[285,-255]},
+ {k:'m2',n:'Accu M2',c:'var(--bat)',a:[G0+1.22,gy,.7],route:[H,[4.0,D+.32,.05],[G0+1.22,D+.32,.05],[G0+1.22,gy,.05],[G0+1.22,gy,.7]],off:[275,-165]},
+ {k:'was',n:'Was + droger',c:'var(--load)',a:[G0+1.9,gy,.6],route:[H,[4.0,D+.52,.05],[G0+1.9,D+.52,.05],[G0+1.9,gy,.05],[G0+1.9,gy,.6]],off:[230,-75]},
  {k:'scooter',n:'Scooter',c:'var(--load)',a:[G0+2.6,gy,.5],route:[H,[4.0,D+.72,.05],[G0+2.6,D+.72,.05],[G0+2.6,gy,.05],[G0+2.6,gy,.5]],off:[150,25]}
 ];
 /* viewBox uit de tekening, met ruimte voor zon en chips */
@@ -607,7 +648,7 @@ const N=[
  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);const vx=Math.min(...xs)-10,vy=Math.min(...ys)-10,vw=Math.max(...xs)-vx+10,vh=Math.max(...ys)-vy+10;
  $('svg').setAttribute('viewBox',`${vx.toFixed(0)} ${vy.toFixed(0)} ${vw.toFixed(0)} ${vh.toFixed(0)}`);$('scene').style.aspectRatio=`${vw.toFixed(0)}/${vh.toFixed(0)}`;
  N.forEach(n=>{n.d=line(n.route);const q=P(...n.a);n.cx=q[0]+n.off[0];n.cy=q[1]+n.off[1];n.px=((n.cx-vx)/vw*100).toFixed(2);n.py=((n.cy-vy)/vh*100).toFixed(2);n.ax=q[0];n.ay=q[1]});
- $('leads').innerHTML=N.map(n=>`<path class="lead" d="M${n.ax.toFixed(1)} ${n.ay.toFixed(1)}L${n.cx.toFixed(1)} ${n.cy.toFixed(1)}"/><circle class="anc" cx="${n.ax.toFixed(1)}" cy="${n.ay.toFixed(1)}" r="4"/>`).join('');}
+ $('leads').innerHTML=N.map(n=>`<path class="lead" d="M${n.ax.toFixed(1)} ${n.ay.toFixed(1)}L${n.cx.toFixed(1)} ${n.cy.toFixed(1)}"/><circle cx="${n.ax.toFixed(1)}" cy="${n.ay.toFixed(1)}" r="9" fill="${n.c}" opacity=".25"/><circle class="anc" cx="${n.ax.toFixed(1)}" cy="${n.ay.toFixed(1)}" r="4" style="fill:${n.c}"/>`).join('');}
 
 N.forEach(n=>{if(n.k==='m1'||n.k==='m2')n.bat=true});
 
@@ -618,16 +659,20 @@ function render(s){
  const bg=s.lichten.some(l=>/begane/i.test(l.v)||/begane/i.test(l.z)),ev=s.lichten.some(l=>/eerste|verdieping|zolder/i.test(l.v));
  $('glB').innerHTML=bg?'<stop offset="0" stop-color="#ffe39a"/><stop offset="1" stop-color="#f2b443"/>':'<stop offset="0" stop-color="#2b3644"/><stop offset="1" stop-color="#1c232c"/>';
  LITBG=bg;if(typeof updLamps==='function')updLamps();
+ LITEV=ev;tekenHalo();
  $('glE').innerHTML=ev?'<stop offset="0" stop-color="#ffe39a"/><stop offset="1" stop-color="#f2b443"/>':'<stop offset="0" stop-color="#2b3644"/><stop offset="1" stop-color="#1c232c"/>';
  /* stromen */
  $('flows').innerHTML=N.map(n=>{const v=s[n.k]||0;const on=Math.abs(v)>=20;
   const rev=n.k==='zon'||(n.k==='net'&&v>0)||(n.bat&&v<0);
   const dur=on?Math.max(.35,1.6-Math.abs(v)/2500):1;
-  return `<path class="flow${on?'':' idle'}${rev?' rev':''}" d="${n.d}" stroke="${n.c}" style="animation-duration:${dur.toFixed(2)}s;stroke-width:${on?Math.min(8,3.5+Math.abs(v)/700):2.5}"/>`}).join('');
+  const w=on?Math.min(8,3.5+Math.abs(v)/700):2.5;
+  return (on?`<path class="ftrack" d="${n.d}" stroke="${n.c}" style="stroke-width:${(w*.7).toFixed(1)}"/><path class="fglow" d="${n.d}" stroke="${n.c}" style="stroke-width:${(w*2.8).toFixed(1)}"/>`:'')+`<path class="flow${on?'':' idle'}${rev?' rev':''}" d="${n.d}" stroke="${n.c}" style="animation-duration:${dur.toFixed(2)}s;stroke-width:${w.toFixed(1)}"/>`}).join('');
  $('chips').innerHTML=N.map(n=>{const v=s[n.k]||0;const on=Math.abs(v)>=20;let lab='';
   if(n.k==='net')lab=v<0?'teruglevering':'afname';
   else if(n.bat)lab=(v>=20?'laadt':v<=-20?'ontlaadt':'stand-by')+' · '+(n.k==='m1'?s.soc1:s.soc2)+'%';
-  return `<div class="chip${on?'':' off'}" style="left:${n.px}%;top:${n.py}%"><i>${esc(n.n)}</i><b>${esc(W(v))}</b>${lab?`<i>${esc(lab)}</i>`:''}</div>`}).join('');
+  const wv=W(v).split(' '),val=n.k==='zon'?'#ffc933':n.k==='net'?'#7fb0ff':n.bat?'#ff7fb6':'#fff';
+  const soc=n.bat?(n.k==='m1'?s.soc1:s.soc2):null;
+  return `<div class="chip${on?'':' off'}" style="left:${n.px}%;top:${n.py}%;--c:${n.c};--v:${val}"><i class="lb">${esc(n.n)}</i><b>${esc(wv[0])}<small>${esc(wv[1]||'')}</small></b>${soc!=null?`<span class="socb"><span style="width:${Math.max(0,Math.min(100,soc))}%"></span></span>`:''}${lab?`<i class="sb">${esc(lab)}</i>`:''}</div>`}).join('');
  /* balans */
  const bron=[['Zon',s.zon,'var(--sun)'],['Net',Math.max(0,s.net),'var(--grid)'],['Accu',Math.max(0,-s.m1)+Math.max(0,-s.m2),'var(--bat)']];
  const best=[['Huis overig',s.rest,'var(--load)'],['Boilers',s.boiler+s.boilerK,'#c77b30'],['Airco',s.airco,'#3d9b9b'],['Was + droger',s.was,'#7a6fd0'],['Scooter',s.scooter,'#5c8a3a'],['Accu laden',Math.max(0,s.m1)+Math.max(0,s.m2),'var(--bat)'],['Teruglevering',Math.max(0,-s.net),'var(--grid)']];
@@ -684,7 +729,7 @@ function render(s){
 /* ===== klok, status en lus ===== */
 function klok(){const n=new Date();$('klok').textContent=n.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});$('datum').textContent=n.toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'});
  const oud=last&&Date.now()-last>60000;$('stat').className='stat'+(fout||oud?' bad':'');
- $('stat').textContent=DEMO?'Voorbeelddata: voeg ?homey=…&key=… toe aan het adres':fout?`Geen verbinding met Homey${last?' sinds '+hhmm(last):''} (${fout})`:last?'Live uit Homey · '+hhmm(last)+' · v33'+(RAND?' · rand '+RAND:'')+(ZOOM!==1?' · zoom '+ZOOM:''):'Verbinden met Homey…'}
+ $('stat').textContent=DEMO?'Voorbeelddata: voeg ?homey=…&key=… toe aan het adres':fout?`Geen verbinding met Homey${last?' sinds '+hhmm(last):''} (${fout})`:last?'Live uit Homey · '+hhmm(last)+' · v34'+(RAND?' · rand '+RAND:'')+(ZOOM!==1?' · zoom '+ZOOM:''):'Verbinden met Homey…'}
 async function tik(){if(document.hidden)return;try{await haalApparaten();render(snap())}catch(e){fout=e.message||'fout';document.body.classList.add('stale')}if(!fout)document.body.classList.remove('stale');klok()}
 async function start(){klok();setInterval(klok,15000);
  if(DEMO){AFVAL=DEMOAFVAL;tekenAfval();render(JSON.parse(JSON.stringify(DEMODATA)));WX=Q.get('weer')==='uit'?null:DEMOWX;tekenWeer();tekenLucht();setInterval(tekenLucht,60000);return}
@@ -788,13 +833,15 @@ function tekenLucht(){
   $('wg').setAttribute('filter',L.fase==='nacht'?'url(#fN)':L.fase==='schemer'?'url(#fS)':grijs?'url(#fG)':'');
   $('snowcap').style.display=L.sneeuw&&(!WX||!WX.current||WX.current.temperature_2m<=1.5||Q.get('lucht')==='sneeuw')?'':'none';
  }
- LF=L.fase;updLamps();
+ LF=L.fase;updLamps();tekenHalo();
  /* zon- of maanstand: boog van opkomst naar ondergang */
  const hz=$('hz');if(hz){let f;
   if(L.fase!=='nacht')f=(L.nu-L.rise)/(L.set-L.rise);
   else{let s0=L.set,r1=L.rise+864e5;if(L.nu<L.rise){s0=L.set-864e5;r1=L.rise}f=(L.nu-s0)/(r1-s0)}
   f=Math.max(.03,Math.min(.97,f));const x=90+f*640,y=210-Math.sin(Math.PI*f)*150;hz.setAttribute('transform',`translate(${x.toFixed(0)},${y.toFixed(0)})`)}}
-let LF='dag';
+let LF='dag',LITEV=false;
+function tekenHalo(){const el=$('halo');if(!el||typeof HALOS==='undefined')return;const f=LF==='nacht'?1:LF==='schemer'?.8:.35;
+ el.innerHTML=HALOS.filter(h=>h.bg?LITBG:LITEV).map(h=>`<ellipse cx="${h.x.toFixed(1)}" cy="${h.y.toFixed(1)}" rx="${(h.r*1.25).toFixed(1)}" ry="${h.r.toFixed(1)}" fill="url(#haloG)" opacity="${f}"/>`).join('')}
 function updLamps(){const el=$('lamps');if(!el)return;const aan=LF!=='dag';el.style.display=aan?'':'none';
  const old=el.querySelectorAll('.sp');old.forEach(x=>x.remove());
  if(aan&&LITBG){let sp='';try{JSON.parse(el.dataset.spill||'[]').forEach(([x,y])=>{sp+=`<ellipse class="sp" cx="${x}" cy="${y}" rx="60" ry="22" fill="url(#spill)"/>`})}catch(e){}el.insertAdjacentHTML('beforeend',sp)}}
