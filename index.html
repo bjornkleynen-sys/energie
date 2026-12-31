@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="Energiedashboard voor thuis: huis met zonnepanelen, accu, net en grootverbruikers, stroomprijzen, weer en afval, live uit Homey.">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
-<!-- Energiedashboard tv keuken, v49 30-12-2026 (tablet tekent lichter: geen aparte schuiflaag en geen doorzichtige knoppen; v48: dag terugspoelen op tablet en telefoon; v47: Bioscoop terug op tablet en telefoon; v46: zonopwek tegen een jaar geleden en zelf gebruikte zon; v45: pagina Kosten op de tv, teruglevering tegen de exportprijs vanaf 2027; v44: tablet en telefoon in app-stijl, verbruik en kosten per maand en jaar, aanbouw terug in het huis; v43: tv-pagina's blijven 24 s staan, Vandaag de hele dag in de doorloop; v42: tablet en telefoon met pagina's en knoppen, stofzuiger, hele centen; v41: paginaknoppen voor de cursor, kwartierprijzen, afvalkalender en titels. v40: zelfvoorzienendheid per dag, maand en jaar. v39: agenda en fasebewaking erbij. v38: glanzende indeling met pagina's, zon, weer met Buienradar, maandvergelijking en bladeren met de afstandsbediening; &stijl=oud = vorige tv-indeling. v37: knoppen Eettafel/Bioscoop/Normaal ook op telefoon. v36: thermostaat woonkamer bedienen op telefoon/tablet; sleutel heeft dan 'apparaten bedienen' nodig. v35: kamertemperaturen in het huis, scooter/boiler-status, fasen, accu-opbrengst, maandkosten, regen 2 uur, komende dagen). Optioneel &fasemax=25 (A per fase), &scooterkwh=2.3. Gebruik: tv.html?homey=http://<ip-homey>&key=<API-sleutel alleen lezen>. Optioneel &rand=4 (procent rand tegen overscan van de tv), &zoom=0.9, &lat=..&lon=.., &weer=uit, &anim=uit (geen bewegend weer), &tel=1 (telefoon: smal, een kolom; extern via ?homey=https://<homeyId>.connect.athom.com), &knoppen=1 (bedieningsknoppen, tablet; sleutel heeft dan ook 'apparaten bedienen' en 'flows starten' nodig), &lucht=helder|bewolkt|regen|sneeuw|onweer|mist|nacht|schemer (test). Zonder sleutel: voorbeelddata. -->
+<!-- Energiedashboard tv keuken, v50 31-12-2026 (accuverwachting per kwartier, zoals de flows laden; v49: tablet tekent lichter: geen aparte schuiflaag en geen doorzichtige knoppen; v48: dag terugspoelen op tablet en telefoon; v47: Bioscoop terug op tablet en telefoon; v46: zonopwek tegen een jaar geleden en zelf gebruikte zon; v45: pagina Kosten op de tv, teruglevering tegen de exportprijs vanaf 2027; v44: tablet en telefoon in app-stijl, verbruik en kosten per maand en jaar, aanbouw terug in het huis; v43: tv-pagina's blijven 24 s staan, Vandaag de hele dag in de doorloop; v42: tablet en telefoon met pagina's en knoppen, stofzuiger, hele centen; v41: paginaknoppen voor de cursor, kwartierprijzen, afvalkalender en titels. v40: zelfvoorzienendheid per dag, maand en jaar. v39: agenda en fasebewaking erbij. v38: glanzende indeling met pagina's, zon, weer met Buienradar, maandvergelijking en bladeren met de afstandsbediening; &stijl=oud = vorige tv-indeling. v37: knoppen Eettafel/Bioscoop/Normaal ook op telefoon. v36: thermostaat woonkamer bedienen op telefoon/tablet; sleutel heeft dan 'apparaten bedienen' nodig. v35: kamertemperaturen in het huis, scooter/boiler-status, fasen, accu-opbrengst, maandkosten, regen 2 uur, komende dagen). Optioneel &fasemax=25 (A per fase), &scooterkwh=2.3. Gebruik: tv.html?homey=http://<ip-homey>&key=<API-sleutel alleen lezen>. Optioneel &rand=4 (procent rand tegen overscan van de tv), &zoom=0.9, &lat=..&lon=.., &weer=uit, &anim=uit (geen bewegend weer), &tel=1 (telefoon: smal, een kolom; extern via ?homey=https://<homeyId>.connect.athom.com), &knoppen=1 (bedieningsknoppen, tablet; sleutel heeft dan ook 'apparaten bedienen' en 'flows starten' nodig), &lucht=helder|bewolkt|regen|sneeuw|onweer|mist|nacht|schemer (test). Zonder sleutel: voorbeelddata. -->
 <style>
 /* VOICE work: een huisdashboard dat je vanaf de bank leest, rustig en exact
    IDEA een doorsnede van een Limburgs bakstenen huis, als bouwtekening met de stroomkabels zichtbaar
@@ -636,7 +636,7 @@ function snap(){
   if(o.p&&off>=0&&off<8&&o.p.length-off>=8){const qs=o.p.slice(off),known=(o.k||0)-off,n=new Date();let i=0,h=n.getHours(),first=true;const out=[];
    while(i<qs.length&&out.length<24){const m=first?4-Math.floor(n.getMinutes()/15):4;const seg=qs.slice(i,i+m);if(!seg.length)break;
     out.push({h:h%24,v:first?(h0!=null?h0:seg[0]):seg.reduce((a,b)=>a+b,0)/seg.length,f:i+seg.length>known});i+=m;h++;first=false}
-   if(out.length>=8)s.p24=out}
+   if(out.length>=8){s.p24=out;s.q24=qs.map((x,j)=>({v:j||h0==null?x:h0,f:j>=known}))}}
   if(o.p&&o.t){const nu=new Date(),mo=new Date(nu.getFullYear(),nu.getMonth(),nu.getDate()+1),ov=new Date(mo.getFullYear(),mo.getMonth(),mo.getDate()+1);const q=[];
    o.p.forEach((v,j)=>{const tt=o.t+j*900000;if(tt>=+mo&&tt<+ov&&j<(o.k||0))q.push(v)});
    if(q.length>=40)s.morgen={dal:Math.min(...q),piek:Math.max(...q),n:q.length}}}catch(e){}}}
@@ -647,7 +647,7 @@ function snap(){
  s.ac={on:cap(ID.airco,'onoff'),mode:cap(ID.airco,'thermostat_mode')||cap(ID.airco,'operating_mode'),doel:cap(ID.airco,'target_temperature'),t:cap(ID.airco,'measure_temperature'),buiten:cap(ID.airco,'measure_temperature.outdoor'),comp:cap(ID.airco,'compressor_active')};
  {const a=cap(ID.tWoon,'measure_temperature'),b=cap(ID.tAanbouw,'measure_temperature');const l=[a,b].filter(x=>x!=null&&isFinite(x));s.bg=l.length?l.reduce((x,y)=>x+y,0)/l.length:null}
  s.temp=[['Woonkamer',cap(ID.tWoon,'measure_temperature')],['Keuken',s.ac.t],['Aanbouw',cap(ID.tAanbouw,'measure_temperature')],['Slaapkamer',cap(ID.tSlaap,'measure_temperature')],['Buiten',s.ac.buiten]];
- s.V={laadMax:vv('max_laadprijs_dal'),ontlaad:vv('ontlaad_prijsgrens'),socMin:vv('soc_min'),nachtDoel:vv('soc_nacht_doel'),besparing:vv('besparing_vandaag'),forecast:vv('forecast_vandaag'),rt:vv('rendement_roundtrip'),zonMorgen:vv('zon_morgen'),ffn:vv('forecast_factor_nacht'),dpg:vv('nachtdoel_dure_piek_grens'),wzk:vv('nachtdoel_weinig_zon_kwh')};
+ s.V={laadMax:vv('max_laadprijs_dal'),ontlaad:vv('ontlaad_prijsgrens'),socMin:vv('soc_min'),nachtDoel:vv('soc_nacht_doel'),besparing:vv('besparing_vandaag'),forecast:vv('forecast_vandaag'),rt:vv('rendement_roundtrip'),zonMorgen:vv('zon_morgen'),ffn:vv('forecast_factor_nacht'),dpg:vv('nachtdoel_dure_piek_grens'),wzk:vv('nachtdoel_weinig_zon_kwh'),spread:vv('spread_vandaag'),spreadMin:vv('spread_min_grens'),maxSoc:vv('dal_laden_max_soc'),aftrek:vv('kwh_forecast_aftrek_berek_dal_laden')};
  s.fasen=[1,2,3].map(i=>{const v=cap(ID.p1,'measure_current.l'+i);return v==null?null:Math.abs(v)});
  s.scoot=scooterStatus(s.scooter);s.boil=boilerStatus(s.boiler);
  try{s.maand=JSON.parse(vv('dashboard_maand')||'null')}catch(e){s.maand=null}
@@ -930,7 +930,7 @@ tekenThermo();
 /* ===== klok, status en lus ===== */
 function klok(){const n=new Date();$('klok').textContent=n.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});$('datum').textContent=n.toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'});
  const oud=last&&Date.now()-last>60000;$('stat').className='stat'+(fout||oud?' bad':'');
- $('stat').textContent=DEMO?'Voorbeelddata: voeg ?homey=…&key=… toe aan het adres':fout?`Geen verbinding met Homey${last?' sinds '+hhmm(last):''} (${fout})`:last?'Live uit Homey · '+hhmm(last)+' · v49'+(RAND?' · rand '+RAND:'')+(ZOOM!==1?' · zoom '+ZOOM:''):'Verbinden met Homey…'}
+ $('stat').textContent=DEMO?'Voorbeelddata: voeg ?homey=…&key=… toe aan het adres':fout?`Geen verbinding met Homey${last?' sinds '+hhmm(last):''} (${fout})`:last?'Live uit Homey · '+hhmm(last)+' · v50'+(RAND?' · rand '+RAND:'')+(ZOOM!==1?' · zoom '+ZOOM:''):'Verbinden met Homey…'}
 async function tik(){if(document.hidden)return;try{await haalApparaten();render(snap())}catch(e){fout=e.message||'fout';document.body.classList.add('stale')}if(!fout)document.body.classList.remove('stale');klok()}
 async function start(){klok();setInterval(klok,15000);
  if(DEMO){AFVAL=DEMOAFVAL;tekenAfval();render(JSON.parse(JSON.stringify(DEMODATA)));WX=Q.get('weer')==='uit'?null:DEMOWX;tekenWeer();tekenLucht();setInterval(tekenLucht,60000);return}
@@ -938,7 +938,7 @@ async function start(){klok();setInterval(klok,15000);
  await Promise.all([haalZones(),haalVars()]);await tik();await haalDag();render(snap());
  setInterval(tik,5000);setInterval(haalVars,60000);setInterval(haalZones,3600000);setInterval(()=>haalDag(),600000);haalWeer();setInterval(haalWeer,900000);haalAfval();setInterval(haalAfval,1800000);haalZonAct();setInterval(haalZonAct,600000);haalExtra();setInterval(haalExtra,300000);setInterval(tekenZon,60000)}
 /* ===== passend maken op elk scherm + tegen inbranden een paar pixels schuiven ===== */
-let sh=0,PLAN=null;
+let sh=0,PLAN=null,PLANQ=null;
 function vw(){const vv=window.visualViewport,de=document.documentElement;const ws=[innerWidth,de.clientWidth,vv&&vv.width].filter(x=>x>0),hs=[innerHeight,de.clientHeight,vv&&vv.height].filter(x=>x>0);return [Math.min(...ws),Math.min(...hs)]}
 const ZOOM=parseFloat(Q.get('zoom')||kept('zoom')||'1')||1;if(Q.get('zoom'))keep('zoom',Q.get('zoom'));
 const RAND=Math.max(0,Math.min(15,parseFloat(Q.get('rand')||kept('rand')||'0')||0));if(Q.get('rand'))keep('rand',Q.get('rand'));
@@ -1095,6 +1095,20 @@ async function druk(id){if(BUSY)return;BUSY=id;tekenKnoppen();$('knote').textCon
 if(UI)setInterval(fit,3000);if(UI){$('bed').addEventListener('click',e=>{const b=e.target.closest('.kn,.dk');if(b)druk(b.dataset.k)});tekenKnoppen();setInterval(tekenKnoppen,5000)}
 /* ===== tablet: prijzen per uur + planning met accu-prognose ===== */
 const ACCU_KWH=10.24,LAAD_KW=5,MAX_KW=5;
+/* accuverwachting per kwartier (v50), zoals flow 02 en 03 laden en flow 01a levert: die kijken elk kwartier naar de kwartierprijs.
+   Dezelfde functie staat in de Android-widget (widget.js): pas ze samen aan. */
+/* staat de zon op? Flow 02 kiest daarmee tussen nachtdoel en dal_laden_max_soc */
+function zonOp(t,lat,lon){const r=Math.PI/180,n=t/864e5-10957.5,g=(357.528+.9856003*n)*r,l=(280.46+.9856474*n+1.915*Math.sin(g)+.02*Math.sin(2*g))*r,e=23.439*r,d=Math.asin(Math.sin(e)*Math.sin(l)),ra=Math.atan2(Math.cos(e)*Math.sin(l),Math.cos(l)),H=((18.697374558+24.06570982441908*n)*15+lon)*r-ra;
+ return Math.sin(lat*r)*Math.sin(d)+Math.cos(lat*r)*Math.cos(d)*Math.cos(H)>-.01454}
+/* o: q [{t,v}] kwartieren vanaf nu, nu, soc, min, laadMax(x), ontlaad(x), doel(x), laad en verb in kW, kwh. Geeft per kwartier a (laden of ontladen) en soc */
+function accuPlan(o){const U=[];o.q.forEach(x=>{const u=Math.floor(x.t/36e5);let l=U[U.length-1];if(!l||l.u!==u)U.push(l={u,s:0,n:0});l.s+=x.v;l.n++;x.i=U.length-1});
+ const gem=U.map(x=>x.s/x.n),rustig=i=>{const nx=gem.slice(i+1,i+8);return !nx.length||Math.min(...nx)>=gem[i]-.02}; /* flow 02: geen uur dat meer dan 2 ct goedkoper is binnen 7 uur */
+ let soc=o.soc;return o.q.map(x=>{const deel=Math.max(0,Math.min(1,(x.t+9e5-o.nu)/9e5)),stap=kw=>kw/4/o.kwh*100*deel,lm=o.laadMax(x),ol=o.ontlaad(x),d=o.doel(x);let a='';
+  if(lm!=null&&x.v<lm&&soc<d-.5&&rustig(x.i)){a='laden';soc=Math.min(d,soc+stap(o.laad))}
+  else if(ol!=null&&x.v>ol&&soc>o.min+.5){a='ontladen';soc=Math.max(o.min,soc-stap(o.verb))}
+  return {...x,a,soc}})}
+/* blokken: losse kwartieren van dezelfde soort met hooguit 2 uur rust ertussen horen bij elkaar */
+function planBlokken(pq){const b=[];(pq||[]).forEach((x,i)=>{if(!x.a)return;const l=b[b.length-1];if(l&&l.a===x.a&&i-l.j<=8){l.j=i;l.n++;l.som+=x.v;l.tot=x.t+9e5;l.soc=x.soc}else b.push({a:x.a,i,j:i,n:1,som:x.v,van:x.t,tot:x.t+9e5,soc:x.soc})});return b}
 function tekenPlan(s){if(!PSER)return;if(UI){$('plan').style.display='';$('ptip').style.display=''}
  const V=s.V,lm=V.laadMax,ol=V.ontlaad,mn=V.socMin!=null?+V.socMin:10,doelNu=V.nachtDoel!=null?+V.nachtDoel:100;
  /* nachtdoel: flow 04 zet het om 12:00 op soc_min en om 21:00 (en 00:30) opnieuw via de ladder F = zon morgen × forecast_factor_nacht;
@@ -1106,25 +1120,27 @@ function tekenPlan(s){if(!PSER)return;if(UI){$('plan').style.display='';$('ptip'
   doelUitleg=` (nu ${doelNu}%, om 21:00 verwacht ${doelPred}%: zon morgen ${(+V.zonMorgen).toFixed(1).replace('.',',')} kWh × ${(V.ffn!=null?+V.ffn:.72).toFixed(2).replace('.',',')})`}
  const doel=doelPred,doelOp=h=>h>=21?doelPred:doelNu;
  const verb=Math.max(.3,Math.min(MAX_KW,VERB||.6));let soc=(s.soc1+s.soc2)/2;
- const stap=i=>LAAD_KW/ACCU_KWH*100*(i?1:.5),ont=i=>verb/ACCU_KWH*100*(i?1:.5);
- /* flow 02 laadt pas als er de komende 7 uur geen uur > 2 ct goedkoper komt */
- const geenGoedkoper=i=>{const nx=PSER.slice(i+1,i+8).map(x=>x.v);return !nx.length||Math.min(...nx)>=PSER[i].v-.02};
- let mid=PSER.findIndex((x,i)=>i>0&&x.h===0);if(mid<0)mid=PSER.length;
- const pl=[];for(let i=0;i<mid;i++){const x=PSER[i];let a='';const dh=doelOp(x.h);
-  if(lm!=null&&x.v<=lm&&dh>mn&&soc<dh-.5&&geenGoedkoper(i)){a='laden';soc=Math.min(dh,soc+stap(i))}
-  else if(ol!=null&&x.v>=ol&&soc>mn+.5){a='ontladen';soc=Math.max(mn,soc-ont(i))}pl.push({...x,a,soc})}
+ const nuT=Date.now(),dag0=new Date();dag0.setHours(24,0,0,0);const mid=+dag0,uurVan=t=>new Date(t).getHours();
  /* na middernacht: grenzen zoals flow 02/04 ze om 00:05 opnieuw berekenen */
- let N=null;if(mid<PSER.length&&s.morgen){const rt=+V.rt||.8,dal=s.morgen.dal,piek=s.morgen.piek,spread=piek-dal,smin=dal*(1/rt-1)+.05,opg=dal/rt+.05;
-  N={dal,piek,spread,smin,lm:spread>=smin?dal+(spread-smin)/2:null,ol1:Math.max(opg,.85*piek),ol2:opg};
-  const nodig=Math.max(0,Math.ceil((doel-.5-soc)/stap(1)));
-  const kand=[];for(let i=mid;i<PSER.length;i++){const x=PSER[i];if(x.h<7&&N.lm!=null&&x.v<=N.lm)kand.push(i)}
-  const laadSet=new Set(kand.sort((a,b)=>PSER[a].v-PSER[b].v).slice(0,nodig));
-  for(let i=mid;i<PSER.length;i++){const x=PSER[i];let a='';const olx=x.h<14?N.ol1:N.ol2;
-   if(laadSet.has(i)&&soc<doel-.5){a='laden';soc=Math.min(doel,soc+stap(i))}
-   else if(x.v>=olx&&soc>mn+.5){a='ontladen';soc=Math.max(mn,soc-ont(i))}pl.push({...x,a,soc,n:1})}}
- else for(let i=mid;i<PSER.length;i++){const x=PSER[i];let a='';
-  if(lm!=null&&x.v<=lm&&soc<doel-.5){a='laden';soc=Math.min(doel,soc+stap(i))}
-  else if(ol!=null&&x.v>=ol&&soc>mn+.5){a='ontladen';soc=Math.max(mn,soc-ont(i))}pl.push({...x,a,soc})}
+ let N=null;if(s.morgen){const rt=+V.rt||.8,dal=s.morgen.dal,piek=s.morgen.piek,spread=piek-dal,smin=dal*(1/rt-1)+.05,opg=dal/rt+.05;
+  N={dal,piek,spread,smin,lm:spread>=smin?dal+(spread-smin)/2:null,ol1:Math.max(opg,.85*piek),ol2:opg}}
+ /* vandaag: is de spread te klein, dan laadt flow 02 niet. Het kwartier van 00:00 rekent nog met de spread van gisteren */
+ const krap=V.spread!=null&&V.spreadMin!=null&&+V.spread<+V.spreadMin,lmVd=krap?null:lm;
+ const laadMax=x=>x.t<mid||!N?lmVd:x.t===mid&&V.spread!=null&&V.spreadMin!=null?(krap?null:N.dal+(V.spread-V.spreadMin)/2):N.lm;
+ const ontlaad=x=>x.t<mid||!N?ol:uurVan(x.t)<14?N.ol1:N.ol2;
+ /* overdag laadt flow 02 tot dal_laden_max_soc: 100% min de zon die die dag nog komt (dashboard_zon, W per kwartier) */
+ let Z=null;try{Z=JSON.parse(vv('dashboard_zon')||'null')}catch(e){}
+ const dk=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+ const maxSoc=t=>{const nu=V.maxSoc!=null?+V.maxSoc:100;if(!Z||!Z.dag)return nu;const g=new Date(t);g.setDate(g.getDate()-1);const z=Z.dag===dk(t)?Z.v:Z.dag===dk(g)?Z.m:null;if(!z||z.length<96)return nu;
+  const d=new Date(t),k=d.getHours()*4+Math.floor(d.getMinutes()/15),rest=z.slice(k).reduce((a,b)=>a+(+b||0),0)/4000;return Math.max(mn,Math.min(100,100-(rest-(V.aftrek!=null?+V.aftrek:1.5))/ACCU_KWH*100))};
+ /* 's nachts tot het nachtdoel; van 12:00 tot 21:00 staat dat op soc_min. Het doel van morgen na 21:00 is nog niet bekend */
+ const la=LOC?LOC.lat:52.1,lo=LOC?LOC.lon:5.2,doelBij=x=>{if(zonOp(Math.max(x.t,nuT),la,lo))return maxSoc(x.t);const h=uurVan(x.t);return x.t<mid?(hNu<21&&h>=21?doelPred:hNu<12&&h>=12?mn:doelNu):h<12?doel:mn};
+ /* kwartieren: uit dashboard_prijzen, anders vier gelijke kwartieren per uur */
+ const Q0=Math.floor(nuT/9e5)*9e5,qs=[];PSER.forEach((x,i)=>{const m=i?4:4-Math.floor(new Date(nuT).getMinutes()/15);for(let k=0;k<m;k++){const j=qs.length,y=s.q24&&s.q24[j];qs.push({t:Q0+j*9e5,v:y?y.v:x.v,f:y?y.f:x.f,u:i})}});
+ PLANQ=accuPlan({q:qs,nu:nuT,soc:(s.soc1+s.soc2)/2,min:mn,laadMax,ontlaad,doel:doelBij,laad:LAAD_KW,verb,kwh:ACCU_KWH});
+ const PB=planBlokken(PLANQ);
+ /* per uur, voor de uurgrafieken: een uur telt als laden zodra er een kwartier in geladen wordt */
+ const pl=PSER.map((x,i)=>{const k=PLANQ.filter(q=>q.u===i);return {...x,a:k.some(q=>q.a==='laden')?'laden':k.some(q=>q.a)?'ontladen':'',soc:k.length?k[k.length-1].soc:(s.soc1+s.soc2)/2}});
  PLAN=pl;
  /* prijsgrafiek (tv en tablet): kleuren = verwachte accu-actie, roze lijn = verwachte accustand */
  {const bs=$('bars');if(bs&&bs.children.length>=pl.length){[...bs.querySelectorAll('.thr,.socl,.socp,.pc')].forEach(e=>e.remove());
@@ -1154,13 +1170,11 @@ function tekenPlan(s){if(!PSER)return;if(UI){$('plan').style.display='';$('ptip'
  g+=`<path d="M0 ${sy(mn).toFixed(1)}H${W}" stroke="var(--bat)" stroke-dasharray="2 4" opacity=".7"/>`;
  $('plansvg').innerHTML='';
  /* tekst: blokken laden/ontladen */
- const blok=[];pl.forEach((x,i)=>{if(!x.a)return;const b=blok[blok.length-1];if(b&&b.a===x.a&&b.i===i-1){b.i=i;b.t=x;b.soc=x.soc}else blok.push({a:x.a,i,f:x,t:x,soc:x.soc})});
- const hh=h=>String(h%24).padStart(2,'0')+':00';
- $('plantxt').innerHTML=(blok.length?blok.slice(0,5).map(b=>`<b style="color:${b.a==='laden'?'var(--ok)':'var(--warn)'}">${b.a}</b> ${hh(b.f.h)}–${hh(b.t.h+1)} → ${Math.round(b.soc)}%`).join(' · '):'Geen laad- of ontlaadmomenten verwacht met de huidige grenzen.')+
+ $('plantxt').innerHTML=(PB.length?PB.slice(0,5).map(b=>`<b style="color:${b.a==='laden'?'var(--ok)':'var(--warn)'}">${b.a}</b> ${hm(b.van)}–${hm(b.tot)}${b.n<b.j-b.i+1?` (${b.n} kwartieren)`:''} → ${Math.round(b.soc)}%`).join(' · '):'Geen laad- of ontlaadmomenten verwacht met de huidige grenzen.')+
   `<div class="pl"><span>roze lijn = verwachte accustand (gem. M1+M2)</span><span>vandaag: laden ≤ <b>${esc(eur(lm))}</b>, ontladen ≥ <b>${esc(eur(ol))}</b></span>`+
   (N?`<span>na 00:05: dal <b>${esc(eur(N.dal))}</b>, piek <b>${esc(eur(N.piek))}</b>, spread ${esc(eur(N.spread))} ${N.lm!=null?`→ laden ≤ <b>${esc(eur(N.lm))}</b>`:'<b>te klein, niet laden</b>'}, ontladen ≥ <b>${esc(eur(N.ol1))}</b> tot 14:00</span>`:'')+
   `<span>nachtdoel <b>${doel}%</b>${esc(doelUitleg)}, ondergrens <b>${mn}%</b></span></div>`+
-  `<div class="note" style="margin-top:4px;font-size:14px">Prognose: ${ACCU_KWH} kWh accu, laden ${LAAD_KW} kW (beide accu's) in de goedkoopste nachturen, ontladen met je gemiddelde verbruik van vandaag (${verb.toFixed(1).replace('.',',')} kW). Vóór 21:00 rekent hij met het nachtdoel dat flow 04 om 21:00 gaat zetten; na middernacht met de grenzen die flow 02 om 00:05 opnieuw zet (spread-eis). Laden alleen als er de komende 7 uur geen goedkoper uur komt, zoals flow 02. Zon is niet meegerekend.</div>`}
+  `<div class="note" style="margin-top:4px;font-size:14px">Prognose: ${ACCU_KWH} kWh accu, laden ${LAAD_KW} kW (beide accu's) in elk kwartier onder de laadgrens, ontladen met je gemiddelde verbruik van vandaag (${verb.toFixed(1).replace('.',',')} kW). Vóór 21:00 rekent hij met het nachtdoel dat flow 04 om 21:00 gaat zetten; na middernacht met de grenzen die flow 02 om 00:05 opnieuw zet (spread-eis). Laden alleen als er de komende 7 uur geen goedkoper uur komt, zoals flow 02. Zon is niet meegerekend.</div>`}
 if(UI)$('pcard').addEventListener('click',()=>$('pcard').classList.toggle('tabel'));
 /* ===== v38: tv met pagina's (alleen tv; tablet en telefoon houden hun eigen indeling). Terug naar de oude tv-indeling: &stijl=oud ===== */
 if((Q.get('stijl')||'')!=='oud'){
@@ -1256,18 +1270,18 @@ function prijsUur(W,H,fs){const x=PLAN&&PLAN.length?PLAN:(PSER||[]);if(!x.length
  if(x[0].soc!=null&&S){const pts=[[0,(S.soc1+S.soc2)/2]].concat(x.map((o,i)=>[i+1,o.soc])),ln=pts.map((p,i)=>(i?'L':'M')+(i===0?w*.2:p[0]*bw-gap/2).toFixed(1)+' '+SY(p[1]).toFixed(1)).join('');g+=`<path d="${ln}" fill="none" stroke="#ff7fb6" stroke-opacity=".3" stroke-width="${fs*.55}" stroke-linejoin="round"/><path d="${ln}" fill="none" stroke="#ffa9cf" stroke-width="${fs*.2}" stroke-linejoin="round"/>`}
  return g+TX+'</svg>'}
 
-/* prijs per kwartier: elk kwartier een balk met de prijs in centen erin. Kleur en accustand komen uit PLAN (per uur). Zonder kwartierprijzen: grafiek per uur. */
+/* prijs per kwartier: elk kwartier een balk met de prijs in centen erin. Kleur en accustand komen uit PLANQ (per kwartier). Zonder kwartierprijzen: grafiek per uur. */
 function kwartieren(){let o=null;try{o=JSON.parse(vv('dashboard_prijzen')||'null')}catch(e){}const nu=Date.now(),h0=new Date(nu);h0.setMinutes(0,0,0);
  if(DEMO){const q0=Math.floor((nu-h0)/9e5),r=[];for(let k=q0;k<96;k++){const x=(PSER||[])[k>>2],y=(PSER||[])[(k>>2)+1]||x;if(!x)break;r.push({t:+h0+k*9e5,v:x.v+(y.v-x.v)*(k%4)/4,u:k>>2,f:x.f})}return r}
  if(!o||!o.p||!o.t)return null;const off=Math.floor((nu-o.t)/9e5);if(off<0||off>=8)return null;const n=(PLAN&&PLAN.length)||24,r=[];for(let k=off;k<o.p.length;k++){const t=o.t+k*9e5,u=Math.floor((t-h0)/36e5);if(u>=n)break;const v=k===off&&S.prijs!=null?S.prijs:o.p[k];if(v==null||!isFinite(v))return null;r.push({t,v,u,f:k>=(o.k||0)})}return r.length>=16?r:null}
-function prijsBalk(W,H,fs){const x=kwartieren();if(!x)return prijsUur(W,H,fs);const n=x.length,P=PLAN||[],vs=x.map(o=>o.v),mx=Math.max(.05,...vs)*1.03,mn=Math.min(0,...vs),bw=W/n,w=bw-3,tek=x.map(o=>String(Math.round(o.v*100)).replace('-','−')),b0=H-fs*1.45,t0=8,st=12+Math.max(...tek.map(q=>q.length))*fs*.62,b1=b0-st-9,lg=Math.max(mn,Math.min(...vs)),Y=v=>Math.min(b1-8,b1-8-(v-lg)/((mx-lg)||1)*(b1-8-t0)),SY=v=>b1-v/100*(b1-t0-2);
+function prijsBalk(W,H,fs){const x=kwartieren();if(!x)return prijsUur(W,H,fs);const n=x.length,P=PLANQ||[],PT={};P.forEach(o=>PT[o.t]=o);const vs=x.map(o=>o.v),mx=Math.max(.05,...vs)*1.03,mn=Math.min(0,...vs),bw=W/n,w=bw-3,tek=x.map(o=>String(Math.round(o.v*100)).replace('-','−')),b0=H-fs*1.45,t0=8,st=12+Math.max(...tek.map(q=>q.length))*fs*.62,b1=b0-st-9,lg=Math.max(mn,Math.min(...vs)),Y=v=>Math.min(b1-8,b1-8-(v-lg)/((mx-lg)||1)*(b1-8-t0)),SY=v=>b1-v/100*(b1-t0-2);
  /* onderste strook (st) is voor de getallen; de acculijn blijft daarboven */
  let TX='',U='',g=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block"><defs>${[['gg','#8df0bf','#1f8f5f'],['gr2','#ffb0a2','#cf3f2a'],['gn','#a9b8da','#46546f']].map(([i,a,b])=>`<linearGradient id="${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`).join('')}</defs>`;
- x.forEach((o,i)=>{const a=(P[o.u]||{}).a,k=a==='laden'?'gg':a==='ontladen'?'gr2':'gn',y=Y(o.v),X=i*bw+1.5,d=new Date(o.t);
+ x.forEach((o,i)=>{const a=(PT[o.t]||{}).a,k=a==='laden'?'gg':a==='ontladen'?'gr2':'gn',y=Y(o.v),X=i*bw+1.5,d=new Date(o.t);
   g+=`<rect x="${X.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${(b0-y).toFixed(1)}" rx="4" fill="url(#${k})"${o.f?' opacity=".5"':''}${i?'':' stroke="#fff" stroke-width="3"'}/>`;
   TX+=`<text transform="translate(${(X+w/2+fs*.33).toFixed(1)} ${(b0-6).toFixed(1)}) rotate(-90)" font-size="${fs}" font-weight="700" fill="#fff" stroke="#0c101a" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${tek[i]}</text>`;
   if(i===0||(d.getMinutes()===0&&i>4))U+=`<text x="${i?(i*bw).toFixed(1):0}" y="${H-3}" font-size="${fs}" text-anchor="${i?'middle':'start'}" fill="${i?'#aeb7c6':'#fff'}" font-weight="${i?500:800}">${i?p2(d.getHours()):'nu'}</text>`;if(d.getMinutes()===0&&i)U+=`<path d="M${(i*bw).toFixed(1)} ${b0}v5" stroke="#aeb7c6" stroke-width="2"/>`});
- if(P.length&&P[0].soc!=null){const pt=[[0,(S.soc1+S.soc2)/2]];P.forEach((o,u)=>{let l=-1;x.forEach((q,i)=>{if(q.u===u)l=i});if(l>=0)pt.push([(l+1)*bw,o.soc])});const ln=pt.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+SY(q[1]).toFixed(1)).join('');g+=`<path d="${ln}" fill="none" stroke="#ff7fb6" stroke-opacity=".3" stroke-width="11" stroke-linejoin="round"/><path d="${ln}" fill="none" stroke="#ffa9cf" stroke-width="4" stroke-linejoin="round"/>`}
+ if(P.length&&P[0].soc!=null){const pt=[[0,(S.soc1+S.soc2)/2]];x.forEach((q,i)=>{if(PT[q.t])pt.push([(i+1)*bw,PT[q.t].soc])});const ln=pt.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+SY(q[1]).toFixed(1)).join('');g+=`<path d="${ln}" fill="none" stroke="#ff7fb6" stroke-opacity=".3" stroke-width="11" stroke-linejoin="round"/><path d="${ln}" fill="none" stroke="#ffa9cf" stroke-width="4" stroke-linejoin="round"/>`}
  return g+TX+U+'</svg>'}
 
 /* verbruik en kosten per maand: dashboard_jaar (afgesloten maanden: [afname, teruglevering, zon, kosten]), lopende maand uit de meterstanden en dashboard_maand */
@@ -1340,7 +1354,7 @@ const PG={
  afval(){const l=afvalLijst();return l.length?`<div class="glas" style="padding:14px 28px">${l.slice(0,8).map(x=>`<div class="afv${x.dag<2?' nu':''}" style="--c:${x.c}"><svg width="38" height="43" viewBox="0 0 46 52"><path d="M4 11h38M17 11V5h12v6M8 11l3 37h24l3-37" fill="${x.c}" stroke="#fff" stroke-opacity=".5" stroke-width="3" stroke-linejoin="round"/></svg><b>${esc(x.n)}</b><span>${dagN(x.dt,{weekday:'long',day:'numeric',month:'short'}).replace('.','')}<small>${x.wn}</small></span></div>`).join('')}</div>`:null},
  avond(){const s=S,d=s.dag||{};if(!s.kosten&&d.imp==null)return null;const D0=maandData();let g='';if(D0){const x=D0.dicht.concat(),w=[];for(let k=D0.dd-1;k>0&&w.length<7;k--)if(x[k]!==undefined)w.push(x[k]);if(w.length>=3)g=`<div style="font-size:24px;text-align:right;color:#c9d0dc;line-height:1.3">gemiddeld laatste ${w.length} dagen<br><b style="font-size:34px;color:#fff">${e2(w.reduce((a,b)=>a+b,0)/w.length)}</b></div>`}
   const uit=(d.m1uit||0)+(d.m2uit||0),vb=d.imp!=null?d.imp-(d.exp||0)+(d.zon||0)-(d.m1in||0)-(d.m2in||0)+uit:null;
-  let l='';const p=PLAN||[],i=p.findIndex(x=>x.a==='laden');if(i>=0){let j=i,som=0;while(j<p.length&&p[j].a==='laden')som+=p[j++].v;l=`<div class="blk"><span>${i?uur(p[i].h):'nu'}</span><div>Accu's laden naar ${Math.round(p[j-1].soc)}%<small>voor ongeveer ${Math.round(som/(j-i)*100)} cent per kWh</small></div></div>`}else if(p.length)l=`<div style="font-size:28px;line-height:1.3;padding:6px 0">De accu's laden komende nacht waarschijnlijk niet<div style="font-size:21px;color:#aeb7c6;margin-top:3px">volgens de prijzen van nu</div></div>`;
+  let l='';const p=PLANQ||[],b=planBlokken(p).find(x=>x.a==='laden');if(b){const los=b.n<b.j-b.i+1;l=`<div class="blk"><span>${b.i?hm(b.van):'nu'}</span><div>Accu's laden naar ${Math.round(b.soc)}%<small>tot ${hm(b.tot)}${los?`, in ${b.n} losse kwartieren`:''}, voor ongeveer ${Math.round(b.som/b.n*100)} cent per kWh</small></div></div>`}else if(p.length)l=`<div style="font-size:28px;line-height:1.3;padding:6px 0">De accu's laden komende nacht waarschijnlijk niet<div style="font-size:21px;color:#aeb7c6;margin-top:3px">volgens de prijzen van nu</div></div>`;
   return `<div class="glas"><h3>Stroomkosten vandaag</h3><div style="display:flex;justify-content:space-between;align-items:flex-end"><div class="gr" style="font-size:92px;color:#8df0bf">${s.kosten?e2(s.kosten.netto):'–'}</div>${g}</div></div>
   <div class="glas" style="margin-top:18px">${reg('#e8e2da','Verbruikt',kwh(vb))}${reg('#ff7fb6',"Uit de accu's",kwh(d.m1uit!=null?uit:null))}${reg('#ffc933','Van de zon',kwh(d.zon))}</div>${l?`<div class="glas" style="margin-top:18px"><h3>Komende uren</h3>${l}</div>`:''}`},
  zelf(){const Z=zelfData();if(!Z||(Z.maand==null&&Z.jaar==null))return null;const n=new Date(),k=(t,p,s,c)=>`<div class="glas" style="padding:18px 22px"><h3>${t}</h3><div class="gr" style="font-size:60px;color:${c}">${pc(p)}</div><div style="font-size:20px;color:#c9d0dc;margin-top:8px;white-space:nowrap">${s}</div></div>`;
@@ -1370,7 +1384,7 @@ const TITEL={ochtend:()=>'Vandaag in het kort',nu:()=>'Stroom in huis, nu',zon:(
 const titel=()=>!S?'Verbinden met Homey':NU==='ochtend'&&new Date().getHours()<12?'Goedemorgen':kopZin();
 function kop(){const n=new Date(),oud=!DEMO&&last&&Date.now()-last>60000,v=afvalNu();zet(el('.kl'),p2(n.getHours())+':'+p2(n.getMinutes()));
  const l=fout||oud?`<span class="mis">Geen verbinding met Homey${last?' sinds '+hhmm(last):''}</span>`:faseLet()||(v&&v.dag===1&&n.getHours()>=12?`<span class="let">${esc(v.naam)} vanavond aan de straat</span>`:'');
- zet(el('.zin'),`<b>${esc(titel())}</b><br>${dagN(n)}${DEMO?' · voorbeeld':Date.now()-T0<120000?' · v49':''}${l?'<br>'+l:''}`);
+ zet(el('.zin'),`<b>${esc(titel())}</b><br>${dagN(n)}${DEMO?' · voorbeeld':Date.now()-T0<120000?' · v50':''}${l?'<br>'+l:''}`);
  const c=WX&&WX.current;if(c){const w=wm(c.weather_code,c.is_day),b=[1,6,12,20,29,39,50,62,75,89,103,118].findIndex(x=>Math.round(c.wind_speed_10m)<x),d=WX.daily;zet(el('.wtr'),`<i>${w[0]}</i><b>${Math.round(c.temperature_2m)}°</b><span>${esc(w[1])}, wind ${WR[Math.round(c.wind_direction_10m/45)%8]} ${b<0?12:b}${d&&d.temperature_2m_max?`<br>morgen ${Math.round(d.temperature_2m_max[1])}°`:''}</span>`)}
  else{const t=S&&S.ac&&S.ac.buiten;zet(el('.wtr'),t!=null?`<b>${Math.round(t)}°</b><span>buiten</span>`:'')}}
 function onder(){zet(el('.prijs'),`<div style="display:flex;align-items:baseline;gap:18px;height:50px"><span class="gr" style="font-size:46px">${eur(S.prijs)}</span><span style="font-size:23px;color:#c9d0dc">per kWh nu, eronder elk kwartier in cent</span><span style="margin-left:auto;font-size:21px;color:#c9d0dc"><i style="color:#8df0bf;font-style:normal">■</i> accu laadt &nbsp; <i style="color:#ff9d8f;font-style:normal">■</i> accu levert &nbsp; <i style="color:#ffa9cf;font-style:normal">━</i> accustand</span></div>`+prijsBalk(1824,206,20))}
@@ -1501,7 +1515,7 @@ const HK=el('.huisk'),INH=el('.inhoud'),MN=el('main');SKY.setAttribute('viewBox'
 let SLEEP=0,WACHT=0;
 appVerv=dwing=>{if(!dwing&&Date.now()<SLEEP){clearTimeout(WACHT);WACHT=setTimeout(()=>appVerv(),1500);return}const n=new Date(),oud=!DEMO&&last&&Date.now()-last>60000,c=WX&&WX.current,b=c?c.temperature_2m:S&&S.ac&&S.ac.buiten;
  V2.classList.toggle('ph',OP.p==='huis');V2.querySelectorAll('nav button').forEach(x=>x.classList.toggle('op',x.dataset.p===OP.p));
- zet(el('.hd'),`<h1>${TR.aan?'Terugspoelen':OP.p==='huis'?(n.getHours()<6?'Goedenacht':n.getHours()<12?'Goedemorgen':n.getHours()<18?'Goedemiddag':'Goedenavond'):PAGS[OP.p][0]}<small>${TR.aan?Hf(dagN(trDag(TR.d))):Hf(dagN(n))}${DEMO?' · voorbeeld':Date.now()-T0<60000?' · v49':''}</small></h1><span>${c?`<i>${wm(c.weather_code,c.is_day)[0]}</i>`:''}${b!=null?Math.round(b)+'° · ':''}${p2(n.getHours())}:${p2(n.getMinutes())}</span>`);
+ zet(el('.hd'),`<h1>${TR.aan?'Terugspoelen':OP.p==='huis'?(n.getHours()<6?'Goedenacht':n.getHours()<12?'Goedemorgen':n.getHours()<18?'Goedemiddag':'Goedenavond'):PAGS[OP.p][0]}<small>${TR.aan?Hf(dagN(trDag(TR.d))):Hf(dagN(n))}${DEMO?' · voorbeeld':Date.now()-T0<60000?' · v50':''}</small></h1><span>${c?`<i>${wm(c.weather_code,c.is_day)[0]}</i>`:''}${b!=null?Math.round(b)+'° · ':''}${p2(n.getHours())}:${p2(n.getMinutes())}</span>`);
  const let_=fout||oud?`Geen verbinding met Homey${last?' sinds '+hhmm(last):''}`:S?faseLet().replace(/<[^>]+>/g,''):'';zet(el('.let2'),let_?`<div class="kaart rood">${esc(let_)}</div>`:'');
  let h='<div class="kaart">Verbinden met Homey…</div>';if(S)try{h=P0[OP.p]()}catch(e){console.error('pagina '+OP.p,e);h=kaart('','Deze pagina kan nu niet worden getoond.')}
  const sl=['.seg2','.schuif'].map(q=>[q,(INH.querySelector(q)||{}).scrollLeft||0]);if(zet(INH,h))sl.forEach(([q,x])=>{const y=INH.querySelector(q);if(y&&x)y.scrollLeft=x})};
@@ -1548,7 +1562,7 @@ const lucht0=luchtToestand;luchtToestand=function(){if(!TR.aan||!TR.D)return luc
 function trStand(){const D=TR.D,q=TR.q,t=trMs()+45e4,v=k=>D[k][q],g=k=>v(k)||0,lamp=DEMO?(q>66||q>26&&q<34?[{n:'',z:'',v:'Begane grond'}]:[]):TLMP.filter((x,i)=>{const e=TR.LMP&&TR.LMP[i];let a=false;if(e)for(const p of e){if(+new Date(p.t)>t)break;a=p.v===true||p.v===1}return a}).map(x=>({n:'',z:'',v:x[1]})),pr=v('prijs');
  return {zon:Math.max(0,g('zon')),net:g('net'),m1:g('m1'),m2:g('m2'),boiler:g('boiler'),boilerK:g('boilerK'),airco:g('airco'),was:g('was'),scooter:g('scooter'),soc1:Math.round(g('soc1')),soc2:Math.round(g('soc2')),prijs:pr,uren:Array(8).fill(pr||0),h0:Math.floor(q/4),p24:null,lichten:lamp,
   ac:{on:g('airco')>=50,t:v('tk'),buiten:v('tb'),comp:g('airco')>=100},bg:v('tw'),temp:[['Woonkamer',v('tw')],['Keuken',v('tk')],['Aanbouw',v('ta')],['Slaapkamer',v('ts')],['Buiten',v('tb')]],V:{},fasen:null,scoot:{t:g('scooter')>=50?'laadt':'uit',pct:null},boil:g('boiler')>=100?{t:'warmt op'}:null,maand:null,dag:{},kosten:null}}
-function trHuis(){if(!TR.D)return;const oud=[PLAN,PSER,VERB];TR.s=trStand();huisTeken(TR.s);[PLAN,PSER,VERB]=oud;tekenLucht()}
+function trHuis(){if(!TR.D)return;const oud=[PLAN,PSER,VERB,PLANQ];TR.s=trStand();huisTeken(TR.s);[PLAN,PSER,VERB,PLANQ]=oud;tekenLucht()}
 /* nieuwe metingen komen gewoon binnen, maar het huis blijft op het gekozen moment staan */
 trHoud=s=>{if(!TR.aan)return false;s.rest=Math.max(0,s.net+s.zon-s.m1-s.m2-s.boiler-s.boilerK-s.airco-s.was-s.scooter);S=s;return true};
 const trSoc=q=>{const a=[TR.D.soc1[q],TR.D.soc2[q]].filter(x=>x!=null);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
